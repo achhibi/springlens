@@ -71,7 +71,7 @@ cd springlens
 mvn package
 ```
 
-The build compiles, runs the **350 tests** and produces the standalone JAR `target/springlens.jar` (≈ 28 Mo).
+The build compiles, runs the **445 tests** and produces the standalone JAR `target/springlens.jar` (≈ 39 Mo).
 
 To go faster without tests:
 
@@ -166,6 +166,67 @@ Remarks:
 - Adapt the port, JDBC URL and log file path to your application; `SPRINGLENS_TARGET_BASE_URL`,
   `SPRINGLENS_ACTUATOR_BASE_URL` and `SPRINGLENS_LOG_FILE` must point to the same values.
 
+### Optional OAuth2 browser authentication (Keycloak)
+
+When the target application protects its business endpoints with OAuth2/OpenID Connect (for example a Keycloak
+resource server), SpringLens can act as an OAuth2 client and attach a bearer access token to its target HTTP calls.
+This feature is **disabled by default**, uses the browser-based **Authorization Code + PKCE (S256)** flow (never
+`client_credentials`), and never changes the local STDIO MCP transport.
+
+How it works:
+
+- On the first target call that has no explicit `Authorization` header, SpringLens starts a loopback callback
+  listener on `127.0.0.1` (default `http://127.0.0.1:8765/callback`), opens the system browser on the
+  authorization endpoint, waits for the login callback, and exchanges the authorization code with the PKCE verifier.
+- The access token (and refresh token when issued) is kept **in memory only**. A valid token is reused; an expiring
+  token is refreshed automatically, and a failed refresh falls back to a new browser login.
+- The bearer token is sent only to the target base URL (`SPRINGLENS_TARGET_BASE_URL`). An explicit `Authorization`
+  header passed in `headersJson` always takes precedence and disables the automatic flow for that call.
+- Actuator calls stay unauthenticated by default. Set `SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR=true` only if Actuator
+  itself accepts the same token.
+- Tokens and the optional client secret never appear in tool arguments, tool outputs, MCP previews, logs or error
+  messages. A 401/403 response is returned normally (no automatic retry of `POST` requests).
+- Authorization and token endpoints follow the same local-scope policy as target URLs: localhost/`127.0.0.1` only
+  unless `SPRINGLENS_ALLOW_NON_LOCALHOST=true` is set for a remote Keycloak.
+- The MCP request timeout is raised to 180 s so a user can complete a login (default authorization timeout: 120 s).
+  Keep `SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT` below the MCP request timeout, or increase
+  `SPRING_AI_MCP_SERVER_REQUEST_TIMEOUT` if needed.
+
+Keycloak client configuration:
+
+1. Create an OpenID Connect client in your Keycloak realm (for example client ID `springlens`).
+2. Enable **Standard flow** (Authorization Code). Disable client credentials and direct access grants.
+3. For a **public client** (recommended for a local CLI), turn **Client authentication** off; SpringLens still uses
+   PKCE S256. For a confidential client, turn it on and provide the secret through
+   `SPRINGLENS_OAUTH2_CLIENT_SECRET`. If your Keycloak version exposes an advanced PKCE setting, select **S256**.
+4. Register the exact redirect URI `http://127.0.0.1:8765/callback` (or the value you configure in
+   `SPRINGLENS_OAUTH2_REDIRECT_URI`). The host must be `127.0.0.1`, the port explicit and the path must not contain a
+   query string or fragment.
+5. Copy the realm endpoints from
+   `http://localhost:8081/realms/<realm>/.well-known/openid-configuration`:
+   `authorization_endpoint` (`.../protocol/openid-connect/auth`) and `token_endpoint`
+   (`.../protocol/openid-connect/token`).
+
+Environment variables for Claude Desktop / Claude Code:
+
+```json
+"env": {
+  "SPRINGLENS_TARGET_BASE_URL": "http://localhost:8080",
+  "SPRINGLENS_OAUTH2_ENABLED": "true",
+  "SPRINGLENS_OAUTH2_AUTHORIZATION_URI": "http://localhost:8081/realms/orders/protocol/openid-connect/auth",
+  "SPRINGLENS_OAUTH2_TOKEN_URI": "http://localhost:8081/realms/orders/protocol/openid-connect/token",
+  "SPRINGLENS_OAUTH2_CLIENT_ID": "springlens",
+  "SPRINGLENS_OAUTH2_SCOPES": "openid profile orders.read",
+  "SPRINGLENS_OAUTH2_REDIRECT_URI": "http://127.0.0.1:8765/callback",
+  "SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT": "120s",
+  "SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR": "false"
+}
+```
+
+If no graphical browser is available, SpringLens logs the authorization URL on `stderr` (never on `stdout`) when the
+browser launcher fails, so you can open it manually. Never share the `client_secret` or tokens in tool arguments or
+prompts.
+
 ### Read-only PostgreSQL user (recommended)
 
 SpringLens's guardrails already enforce a read-only transaction and systematically rolled-back queries. For defense-in-depth,
@@ -199,7 +260,16 @@ All variables are optional; their default values are in `application.yml`.
 | `SPRINGLENS_LOG_FILE` | *(empty)* | Absolute path of the target application's log file (identical to `logging.file.name`). Empty:
   `LOG_FILE_NOT_CONFIGURED`. |
 | `SPRINGLENS_ALLOW_NON_LOCALHOST` | `false` | Only the literal value `true` (case-insensitive, tolerating spaces around it) allows non-local hosts.
-  `1`, `yes`, `on` remain blocked. |
+  `1`, `yes`, `on` remain blocked. Also applies to OAuth2 authorization/token endpoints. |
+| `SPRINGLENS_OAUTH2_ENABLED` | `false` | Enables the optional browser-based OAuth2 Authorization Code + PKCE flow. |
+| `SPRINGLENS_OAUTH2_AUTHORIZATION_URI` | *(empty)* | Authorization endpoint, e.g. Keycloak `.../realms/{realm}/protocol/openid-connect/auth`. Required when enabled. |
+| `SPRINGLENS_OAUTH2_TOKEN_URI` | *(empty)* | Token endpoint, e.g. Keycloak `.../realms/{realm}/protocol/openid-connect/token`. Required when enabled. |
+| `SPRINGLENS_OAUTH2_CLIENT_ID` | *(empty)* | OAuth2 client ID. Required when enabled. |
+| `SPRINGLENS_OAUTH2_CLIENT_SECRET` | *(empty)* | Optional client secret for a confidential client. Never logged or returned. |
+| `SPRINGLENS_OAUTH2_SCOPES` | *(empty)* | Optional space-separated scopes, e.g. `openid profile orders.read`. |
+| `SPRINGLENS_OAUTH2_REDIRECT_URI` | `http://127.0.0.1:8765/callback` | Loopback callback URI; must use `http://127.0.0.1:<port>/<path>` without query or fragment. |
+| `SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT` | `120s` | Maximum wait for the user to finish the browser login (positive duration, e.g. `120s` or `PT2M`). |
+| `SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR` | `false` | Also send the bearer token to Actuator calls (only if Actuator accepts it). |
 
 Spring AI optional variables:
 
@@ -438,10 +508,11 @@ List Actuator loggers with their configured and effective level, keeping only ex
 
 ### 11. `diagnose_setup`
 
-No parameters. Checks URLs and host policy, Actuator health, endpoint exposure (`beans`, `conditions`,
-`mappings`, `env`, `flyway`, `loggers`, `metrics`, `threaddump`), log file (not configured, empty, unreadable or
-modified more than 15 minutes ago) and PostgreSQL (`SELECT 1`, `pg_stat_statements`). Response: `status`
-(`OK`/`WARN`/`FAIL`), `summary` (`ok`, `warn`, `fail`), `checks` (`name`, `status`, `message`, `code?`, `hint?`).
+No parameters. Checks URLs and host policy, OAuth2 configuration (enabled/disabled, never the client secret),
+Actuator health, endpoint exposure (`beans`, `conditions`, `mappings`, `env`, `flyway`, `loggers`, `metrics`,
+`threaddump`), log file (not configured, empty, unreadable or modified more than 15 minutes ago) and PostgreSQL
+(`SELECT 1`, `pg_stat_statements`). Response: `status` (`OK`/`WARN`/`FAIL`), `summary` (`ok`, `warn`, `fail`),
+`checks` (`name`, `status`, `message`, `code?`, `hint?`).
 
 ```text
 Run diagnose_setup and summarise OK, WARN and FAIL checks, including availability of pg_stat_statements
@@ -518,8 +589,9 @@ The detailed implementation, threat model and limits are in [`docs/SECURITY.md`]
 
 1. **Strict local scope.** Target and Actuator URLs must point to `localhost` or `127.0.0.1` (a single host). URLs with
    identifiers (`user:pass@host`), fragments, or JDBC parameters overriding the host (`host`, `pghost`, `hosts`,
-   `multihost`, `loadbalancehosts`, `targetservertype`) are refused. Only `SPRINGLENS_ALLOW_NON_LOCALHOST=true`
-   lifts this restriction. Validation is done at startup **and** on every call.
+   `multihost`, `loadbalancehosts`, `targetservertype`) are refused. OAuth2 authorization/token endpoints follow the
+   same rule, and the OAuth2 callback is always bound to `127.0.0.1` on an explicit port. Only
+   `SPRINGLENS_ALLOW_NON_LOCALHOST=true` lifts this restriction. Validation is done at startup **and** on every call.
 2. **Secret masking.** Any key or header containing `password`, `secret`, `token`, `key`, `credential`, `auth`,
    `jwt` or `cookie` has its value replaced by `***MASKED***` (in `/actuator/env`, HTTP response previews, captured logs,
    inspection tools' names/messages/locks and error messages). Masking occurs **before** side-filtering so a filter cannot
@@ -539,7 +611,12 @@ The detailed implementation, threat model and limits are in [`docs/SECURITY.md`]
 5. **No `stdout` pollution.** `stdout` is reserved for MCP JSON-RPC. Logback has only a `STDERR` appender, the Spring
    banner and ANSI colors are disabled. Unexpected tool errors are logged on `stderr` and returned as generic `INTERNAL_ERROR`,
    without internal details.
-6. **Other protections:** HTTP methods limited to `GET`, `HEAD`, `OPTIONS` and `POST`; redirects never followed; `POST`
+6. **Optional OAuth2 (disabled by default).** Browser Authorization Code + PKCE S256 with a loopback callback,
+   random constant-time-checked `state`, no redirect following, in-memory tokens with automatic refresh, and no
+   token or client secret in tool arguments, outputs, previews or errors. An explicit `Authorization` header in
+   `headersJson` takes precedence; a 401/403 is returned without retrying. Actuator receives the token only when
+   `SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR=true`. See [`docs/SECURITY.md`](docs/SECURITY.md).
+7. **Other protections:** HTTP methods limited to `GET`, `HEAD`, `OPTIONS` and `POST`; redirects never followed; `POST`
    request body limited to 64 Kio; 50 max headers, value 8 Kio, JSON 32 Kio; HTTP response preview limited to 1 024
    characters, binary responses omitted; `trace_endpoint_sql`, `debug_burst`, `trace_endpoint_logs` and `diagnose_endpoint`
    serialized by a unique lock to avoid mixing their log readings.
@@ -584,7 +661,13 @@ Responses indicate `truncated` (or `nodesTruncated`, `seqScansTruncated`, `warni
 
 | Symptom / code | Probable cause | Solution |
 |---|---|---|
-| `ACTUATOR_ACCESS_DENIED` (HTTP 401/403) | Spring Security protects `/actuator/**` on the target application. | Allow local requests on `/actuator/**` (e.g. `permitAll()` on the `local` profile) or use a separate management port. SpringLens does not handle authentication. |
+| `ACTUATOR_ACCESS_DENIED` (HTTP 401/403) | Spring Security protects `/actuator/**` on the target application. | Allow local requests on `/actuator/**` (e.g. `permitAll()` on the `local` profile) or use a separate management port. Actuator is unauthenticated by default; `SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR=true` is experimental and only works if Actuator accepts the token. |
+| `OAUTH2_CONFIGURATION_ERROR` | OAuth2 is enabled with missing/invalid URLs, client ID, timeout or redirect URI (or config missing at startup). | Provide `SPRINGLENS_OAUTH2_AUTHORIZATION_URI`, `SPRINGLENS_OAUTH2_TOKEN_URI` and `SPRINGLENS_OAUTH2_CLIENT_ID`; use `http://127.0.0.1:<port>/<path>` as redirect URI, or disable OAuth2. |
+| `OAUTH2_AUTHORIZATION_FAILED` | Browser could not open, callback port is busy, state mismatch, authorization server error or invalid code. | Check Keycloak client redirect URIs, `SPRINGLENS_OAUTH2_REDIRECT_URI`, free port and browser; retry the tool call. |
+| `OAUTH2_AUTHORIZATION_TIMEOUT` | Login was not completed before `SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT`. | Retry the tool call and finish the login in the browser; increase the timeout (below the MCP request timeout). |
+| `OAUTH2_TOKEN_ERROR` | Token endpoint rejected the code/refresh or returned an invalid response/network error. | Check token URI, client ID/secret, PKCE support and server logs; the message only exposes HTTP status and OAuth2 error code. |
+| OAuth2 login still pending / MCP timeout | Default `authorization-timeout` is 120 s and the MCP request timeout is 180 s. | Complete the browser login promptly or raise both timeouts (for example `SPRING_AI_MCP_SERVER_REQUEST_TIMEOUT=300s`). |
+| Login opens with wrong redirect URI | Keycloak redirect URI does not match exactly the configured loopback URI. | Register `http://127.0.0.1:8765/callback` (or your exact `SPRINGLENS_OAUTH2_REDIRECT_URI`) as a valid redirect URI. |
 | `ACTUATOR_ENDPOINT_NOT_FOUND` (HTTP 404) | Endpoint not exposed or disabled (`/actuator/metrics` or `/actuator/threaddump` included). | Add `health,info,beans,conditions,mappings,env,loggers,flyway,metrics,threaddump` to `management.endpoints.web.exposure.include`. |
 | `/actuator/env` returns `******` for all values | `management.endpoint.env.show-values` is not set to `always`. | Add `management.endpoint.env.show-values: always`. |
 | `TARGET_UNREACHABLE` | Target application stopped, wrong port or wrong base URL. | Verify `SPRINGLENS_TARGET_BASE_URL` and `SPRINGLENS_ACTUATOR_BASE_URL`, test `curl http://localhost:8080/actuator/health`. |
@@ -611,7 +694,7 @@ Responses indicate `truncated` (or `nodesTruncated`, `seqScansTruncated`, `warni
 ## Development and Tests
 
 ```bash
-mvn test                  # 350 unit tests (JUnit Jupiter, AssertJ, Mockito)
+mvn test                  # 445 unit tests (JUnit Jupiter, AssertJ, Mockito)
 mvn package               # tests + JAR target/springlens.jar
 mvn javadoc:javadoc       # public Javadoc (strict doclint) in target/reports/apidocs/
 mvn -q -DskipTests compile
@@ -626,6 +709,8 @@ Tests are purely unit-based (no Spring context, no database or target applicatio
 - SQL guardrails (`ReadOnlySqlValidatorTest`, `ReadOnlyJdbcExecutorTest`, `SqlExplainServiceTest`);
 - Secret masking (`SecretMaskerTest`, `ContextInspectionServiceTest`, `ActuatorClientTest`,
   `TargetHttpClientTest`);
+- Optional OAuth2 browser flow (`OAuth2TokenServiceTest`, `TargetHttpClientTest`, `ActuatorClientTest`,
+  `StartupSecurityValidatorTest`, `SpringLensPropertiesTest`);
 - N+1 detection, logs and their analysis (`SqlNormalizerTest`, `NPlusOneDetectorTest`, `SqlLogParserTest`,
   `LogLineParserTest`, `LogTailServiceTest`, `EndpointTraceServiceTest`, `EndpointLogTraceServiceTest`,
   `EndpointDiagnosisServiceTest`);
@@ -679,6 +764,7 @@ springlens/
     │   │   ├── ErrorCodes.java     # central error and warning code catalogue
     │   │   ├── client/             # ActuatorClient, TargetHttpClient, HeadersParser, ResponsePreviewReader…
     │   │   ├── config/             # properties, Jackson, HTTP, startup validation, MCP exposure
+    │   │   ├── oauth2/             # optional Authorization Code + PKCE client, browser launcher, token cache
     │   │   ├── security/           # LocalhostGuard, SecretMasker, SqlLexer, ReadOnlySqlValidator
     │   │   ├── service/            # business: context, traces, logs, EXPLAIN, schema, metrics, threads, DB, setup
     │   │   │   ├── context/        # section projectors for Actuator (beans, conditions, mappings, env, flyway)
@@ -687,7 +773,7 @@ springlens/
     │   └── resources/
     │       ├── application.yml     # STDIO configuration and SPRINGLENS_* variables
     │       └── logback-spring.xml  # single STDERR appender
-    └── test/java/dev/springlens/   # 33 test classes, 350 tests
+    └── test/java/dev/springlens/   # 40 test classes, 445 tests
 ```
 
 ---

@@ -19,6 +19,7 @@ import dev.springlens.SpringLensException;
 import dev.springlens.client.ActuatorClient;
 import dev.springlens.config.SpringLensProperties;
 import dev.springlens.json.JsonNodes;
+import dev.springlens.oauth2.OAuth2Support;
 import dev.springlens.security.LocalhostGuard;
 import dev.springlens.security.SecretMasker;
 import dev.springlens.service.dialect.DatabaseDialect;
@@ -30,7 +31,8 @@ import tools.jackson.databind.node.ObjectNode;
  * Implémente l'outil {@code diagnose_setup} : vérifie la configuration de SpringLens et la
  * disponibilité des ressources nécessaires aux autres outils sans jamais renvoyer de secret.
  *
- * <p>Les contrôles couvrent les URL configurées, la politique d'hôte local, la joignabilité
+ * <p>Les contrôles couvrent les URL configurées, la politique d'hôte local, la configuration
+ * OAuth2 optionnelle (sans jamais exposer le secret client), la joignabilité
  * d'Actuator et l'exposition des endpoints ({@code health}, {@code beans}, {@code conditions},
  * {@code mappings}, {@code env}, {@code flyway}, {@code loggers}, {@code metrics},
  * {@code threaddump}), le fichier de log (configuré, lisible, non vide, modifié récemment) et la
@@ -125,6 +127,7 @@ public class SetupDiagnosisService {
         java.util.List<CheckResult> checks = new java.util.ArrayList<>();
         checkUrls(checks);
         checks.add(checkHostPolicy());
+        checks.add(checkOAuth2());
         boolean canProbe = checkActuatorHealth(checks);
         if (canProbe) {
             checkActuatorEndpoints(checks);
@@ -192,6 +195,27 @@ public class SetupDiagnosisService {
         }
         return new CheckResult("host-policy", STATUS_OK,
                 "Localhost-only guard is active (localhost and 127.0.0.1 only).", null, null);
+    }
+
+    private CheckResult checkOAuth2() {
+        if (!properties.getOauth2().isEnabled()) {
+            return new CheckResult("oauth2", STATUS_OK,
+                    "OAuth2 browser authentication is disabled; target calls are sent without automatic credentials.",
+                    null, null);
+        }
+        try {
+            OAuth2Support.validateConfiguration(properties.getOauth2(), guard);
+        }
+        catch (SpringLensException ex) {
+            return new CheckResult("oauth2", STATUS_FAIL, ex.getMessage(), ex.getHint(), ex.getCode());
+        }
+        return new CheckResult("oauth2", STATUS_OK,
+                "OAuth2 browser authentication is enabled (authorization endpoint "
+                        + properties.getOauth2().getAuthorizationUri() + ", token endpoint "
+                        + properties.getOauth2().getTokenUri() + ", redirect URI "
+                        + properties.getOauth2().getRedirectUri() + ", applyToActuator="
+                        + properties.getOauth2().isApplyToActuator() + ").",
+                null, null);
     }
 
     private boolean checkActuatorHealth(java.util.List<CheckResult> checks) {

@@ -92,6 +92,9 @@ public class BurstDebugService {
         String requestedLevel = validateRequestedLevel(level);
         // Validate the target call before modifying any logger level.
         TargetHttpClient.PreparedRequest request = targetHttpClient.prepare(method, path, headersJson, null);
+        // Complete any OAuth2 browser login before taking the lock or changing a logger level.
+        targetHttpClient.prepareAuthorization(request);
+        actuatorClient.prepareAuthorization();
 
         return traceCoordinator.runExclusive(() -> doBurst(validLoggerName, requestedLevel, request, path));
     }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SpringLensMCP- MCP Server for Spring Boot Application Analysis</title>
+    <title>SpringLensMCP - MCP Server for Spring Boot Application Analysis</title>
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
@@ -17,6 +17,7 @@
             <ul class="nav-menu">
                 <li><a href="#features">Features</a></li>
                 <li><a href="#tools">Tools</a></li>
+                <li><a href="#oauth2">OAuth2</a></li>
                 <li><a href="#quick-start">Get Started</a></li>
                 <li><a href="https://github.com/achhibi/springlens" class="btn-github">
                     <i class="fab fa-github"></i> GitHub
@@ -37,7 +38,8 @@
                 <p class="hero-description">
                     A production-ready <strong>Model Context Protocol (MCP) server</strong> that empowers Claude and AI assistants
                     to inspect your Spring Boot application. Trace SQL queries, analyze logs, diagnose performance issues,
-                    and optimize your database—all in natural language with guaranteed read-only access.
+                    optimize your database, and optionally sign in through Keycloak with browser-based OAuth2—all in natural
+                    language with guaranteed read-only access.
                 </p>
                 <div class="hero-buttons">
                     <a href="https://github.com/achhibi/springlens" class="btn btn-primary">
@@ -49,7 +51,7 @@
                 </div>
                 <div class="hero-stats">
                     <div class="stat">
-                        <strong>415</strong>
+                        <strong>445</strong>
                         <span>Unit Tests</span>
                     </div>
                     <div class="stat">
@@ -137,7 +139,7 @@
                 <div class="feature-card">
                     <i class="fas fa-shield"></i>
                     <h3>Security Hardened</h3>
-                    <p>Read-only SQL, secret masking, localhost validation, no auth bypass</p>
+                    <p>Read-only SQL, secret masking, localhost validation, no auth bypass, and optional OAuth2 PKCE without leaking tokens</p>
                 </div>
                 <div class="feature-card">
                     <i class="fas fa-globe"></i>
@@ -218,6 +220,71 @@
         </div>
     </section>
 
+    <!-- OAuth2 Section -->
+    <section id="oauth2" class="oauth2">
+        <div class="container">
+            <div class="oauth2-header">
+                <span class="oauth2-pill">
+                    <i class="fas fa-key"></i> Optional · Disabled by default
+                </span>
+                <h2>Browser-Based OAuth2 Authentication</h2>
+                <p class="section-subtitle">
+                    Inspect protected Spring Boot endpoints with Keycloak-compatible Authorization Code + PKCE.
+                    SpringLens opens your browser, waits for login, then resumes the tool call automatically.
+                </p>
+            </div>
+            <div class="oauth2-cards">
+                <div class="oauth2-card">
+                    <i class="fas fa-window-maximize"></i>
+                    <h3>Browser-First Login</h3>
+                    <p>The first protected tool call opens your default browser at Keycloak. Sign in, and
+                        SpringLens resumes the tool call automatically.</p>
+                </div>
+                <div class="oauth2-card">
+                    <i class="fas fa-shield-halved"></i>
+                    <h3>Authorization Code + PKCE</h3>
+                    <p>PKCE S256 and a random state protect the flow. The callback listener is bound to
+                        <code>127.0.0.1</code> on an explicit port.</p>
+                </div>
+                <div class="oauth2-card">
+                    <i class="fas fa-lock"></i>
+                    <h3>Token-Safe by Design</h3>
+                    <p>Access tokens stay in memory, refresh automatically, and never appear in tool arguments,
+                        outputs, logs, or errors. Explicit <code>Authorization</code> headers always win.</p>
+                </div>
+            </div>
+            <div class="oauth2-setup">
+                <div class="oauth2-setup-info">
+                    <h3>Optional, disabled by default</h3>
+                    <p>Point SpringLens at your Keycloak realm and enable OAuth2 only when target endpoints require
+                        a bearer token. Actuator stays unauthenticated unless you opt in.</p>
+                    <ul class="oauth2-facts">
+                        <li><i class="fas fa-check"></i> PKCE S256 + random state validation</li>
+                        <li><i class="fas fa-check"></i> Loopback callback bound to <code>127.0.0.1</code></li>
+                        <li><i class="fas fa-check"></i> Actuator opt-in via <code>SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR=true</code></li>
+                        <li><i class="fas fa-check"></i> Remote Keycloak requires <code>SPRINGLENS_ALLOW_NON_LOCALHOST=true</code></li>
+                    </ul>
+                    <a href="https://github.com/achhibi/springlens/blob/main/springlens/README.md#optional-oauth2-browser-authentication-keycloak" class="oauth2-doc-link">
+                        <i class="fas fa-book"></i> Read the OAuth2 / Keycloak guide
+                    </a>
+                </div>
+                <div class="oauth2-config-card">
+                    <div class="oauth2-card-title">
+                        <i class="fas fa-terminal"></i>
+                        <h3>Minimal configuration</h3>
+                    </div>
+                    <pre><code>export SPRINGLENS_OAUTH2_ENABLED=true
+export SPRINGLENS_OAUTH2_AUTHORIZATION_URI="http://localhost:8081/realms/orders/protocol/openid-connect/auth"
+export SPRINGLENS_OAUTH2_TOKEN_URI="http://localhost:8081/realms/orders/protocol/openid-connect/token"
+export SPRINGLENS_OAUTH2_CLIENT_ID="springlens"
+export SPRINGLENS_OAUTH2_SCOPES="openid profile orders.read"
+export SPRINGLENS_OAUTH2_REDIRECT_URI="http://127.0.0.1:8765/callback"
+java -jar springlens.jar</code></pre>
+                </div>
+            </div>
+        </div>
+    </section>
+
     <!-- Quick Start Section -->
     <section id="quick-start" class="quick-start">
         <div class="container">
@@ -227,7 +294,7 @@
                     <div class="step-number">1</div>
                     <h3>Download JAR</h3>
                     <p>Get the latest SpringLensMCP JAR from <a href="https://github.com/achhibi/springlens/releases">Releases</a></p>
-                    <code>springlens.jar (40 MB)</code>
+                    <code>springlens.jar (39 MB)</code>
                 </div>
                 <div class="quick-step">
                     <div class="step-number">2</div>
@@ -251,7 +318,7 @@
             <div class="requirements">
                 <h4>Requirements</h4>
                 <ul>
-                    <li><i class="fas fa-check"></i> Java 17+ installed</li>
+                    <li><i class="fas fa-check"></i> Java 21+ installed</li>
                     <li><i class="fas fa-check"></i> Spring Boot application with Actuator</li>
                     <li><i class="fas fa-check"></i> PostgreSQL, MySQL, MariaDB, or Oracle</li>
                     <li><i class="fas fa-check"></i> Claude Desktop or Cline MCP client</li>
@@ -277,7 +344,7 @@
                     <div class="stat-icon">
                         <i class="fas fa-check-circle"></i>
                     </div>
-                    <div class="stat-number">415</div>
+                    <div class="stat-number">445</div>
                     <div class="stat-label">Unit Tests</div>
                     <p class="stat-description">100% passing coverage</p>
                 </div>
@@ -293,7 +360,7 @@
                     <div class="stat-icon">
                         <i class="fas fa-file-code"></i>
                     </div>
-                    <div class="stat-number">76</div>
+                    <div class="stat-number">89</div>
                     <div class="stat-label">Main Classes</div>
                     <p class="stat-description">Fully audited and compliant</p>
                 </div>
@@ -355,7 +422,7 @@
                                 <span class="stat-label">Tools</span>
                             </div>
                             <div class="stat-item">
-                                <span class="stat-value">415</span>
+                                <span class="stat-value">445</span>
                                 <span class="stat-label">Tests</span>
                             </div>
                             <div class="stat-item">

@@ -90,6 +90,8 @@ public class EndpointLogTraceService {
         String normalizedLevel = normalizeLevelFilter(levelFilter);
         String normalizedLogger = ToolArguments.optionalFilter(loggerFilter, ToolArguments.MAX_FILTER_LENGTH);
         boolean withStack = ToolArguments.defaultBoolean(includeStackTrace, false);
+        // Complete any OAuth2 browser login before taking the lock or snapshotting the log.
+        targetHttpClient.prepareAuthorization(request);
         return traceCoordinator.runExclusive(
                 () -> doTrace(request, path, normalizedLevel, normalizedLogger, withStack));
     }

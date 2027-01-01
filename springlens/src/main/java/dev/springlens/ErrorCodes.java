@@ -90,6 +90,17 @@ public final class ErrorCodes {
     /** Unknown Actuator metric (HTTP 404 on {@code /actuator/metrics/{name}}). */
     public static final String METRIC_NOT_FOUND = "METRIC_NOT_FOUND";
 
+    // -------------------------------------------------------------------- OAuth2 Client
+
+    /** OAuth2 is enabled but its configuration is incomplete or invalid. */
+    public static final String OAUTH2_CONFIGURATION_ERROR = "OAUTH2_CONFIGURATION_ERROR";
+    /** Browser OAuth2 authorization failed (state mismatch, authorization server error, callback). */
+    public static final String OAUTH2_AUTHORIZATION_FAILED = "OAUTH2_AUTHORIZATION_FAILED";
+    /** The user did not complete OAuth2 authorization before the configured timeout. */
+    public static final String OAUTH2_AUTHORIZATION_TIMEOUT = "OAUTH2_AUTHORIZATION_TIMEOUT";
+    /** OAuth2 token endpoint rejected a code exchange or refresh, or returned an unusable response. */
+    public static final String OAUTH2_TOKEN_ERROR = "OAUTH2_TOKEN_ERROR";
+
     // --------------------------------------------------------------- Target Log File
 
     /** {@code SPRINGLENS_LOG_FILE} not configured. */

@@ -1,6 +1,7 @@
 package dev.springlens.config;
 
 import dev.springlens.SpringLensException;
+import dev.springlens.oauth2.OAuth2Support;
 import dev.springlens.security.LocalhostGuard;
 import dev.springlens.service.dialect.DatabaseDialect;
 import dev.springlens.service.dialect.DatabaseDialectResolver;
@@ -93,14 +94,18 @@ public class StartupSecurityValidator implements InitializingBean {
         if (guard.allowsNonLocalhost()) {
             log.warn("SPRINGLENS_ALLOW_NON_LOCALHOST=true: non-localhost targets are allowed.");
         }
+        if (properties.getOauth2().isEnabled()) {
+            log.info("OAuth2 browser authentication enabled (applyToActuator={}).",
+                    properties.getOauth2().isApplyToActuator());
+        }
     }
 
     /**
      * Validates the target, Actuator and (if configured) JDBC URLs with the guard.
      *
      * @throws SpringLensException code {@code INVALID_URL}, {@code NON_LOCALHOST_BLOCKED},
-     *         {@code INVALID_JDBC_URL}, {@code UNSUPPORTED_DB}, {@code FORBIDDEN_JDBC_PARAM} or
-     *         {@code NON_LOCALHOST_DB_BLOCKED}
+     *         {@code INVALID_JDBC_URL}, {@code UNSUPPORTED_DB}, {@code FORBIDDEN_JDBC_PARAM},
+     *         {@code NON_LOCALHOST_DB_BLOCKED} or {@code OAUTH2_CONFIGURATION_ERROR}
      */
     public void validateConfiguredUrls() {
         guard.validateHttpUri(properties.getTargetBaseUrl(), "SPRINGLENS_TARGET_BASE_URL");
@@ -108,5 +113,6 @@ public class StartupSecurityValidator implements InitializingBean {
         if (properties.hasDb()) {
             guard.validateJdbcUrl(properties.getDbUrl());
         }
+        OAuth2Support.validateConfiguration(properties.getOauth2(), guard);
     }
 }

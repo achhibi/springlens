@@ -140,6 +140,88 @@ class StartupSecurityValidatorTest {
         assertThat(new StartupSecurityValidator(properties).databaseDialect()).isInstanceOf(MySqlDialect.class);
     }
 
+    @Test
+    void validatesOAuth2ConfigurationWhenEnabled() {
+        SpringLensProperties properties = defaults();
+        configureValidOAuth2(properties);
+
+        StartupSecurityValidator validator = new StartupSecurityValidator(properties);
+        assertThatCode(validator::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsIncompleteOAuth2Configuration() {
+        SpringLensProperties missingClient = defaults();
+        configureValidOAuth2(missingClient);
+        missingClient.getOauth2().setClientId(" ");
+        assertCode("OAUTH2_CONFIGURATION_ERROR", new StartupSecurityValidator(missingClient));
+
+        SpringLensProperties missingEndpoint = defaults();
+        configureValidOAuth2(missingEndpoint);
+        missingEndpoint.getOauth2().setTokenUri("");
+        assertCode("OAUTH2_CONFIGURATION_ERROR", new StartupSecurityValidator(missingEndpoint));
+
+        SpringLensProperties badTimeout = defaults();
+        configureValidOAuth2(badTimeout);
+        badTimeout.getOauth2().setAuthorizationTimeout(java.time.Duration.ZERO);
+        assertCode("OAUTH2_CONFIGURATION_ERROR", new StartupSecurityValidator(badTimeout));
+    }
+
+    @Test
+    void rejectsInvalidOAuth2RedirectUri() {
+        for (String redirect : new String[] {
+                "http://localhost:8765/callback",
+                "https://127.0.0.1:8765/callback",
+                "http://127.0.0.1/callback",
+                "http://127.0.0.1:8765/callback?x=1",
+                "http://127.0.0.1:8765/callback#frag",
+                "http://user@127.0.0.1:8765/callback",
+                "not a url" }) {
+            SpringLensProperties properties = defaults();
+            configureValidOAuth2(properties);
+            properties.getOauth2().setRedirectUri(redirect);
+            assertThat(catchThrowableOfType(() -> new StartupSecurityValidator(properties).afterPropertiesSet(),
+                    SpringLensException.class))
+                    .as("redirect URI %s", redirect)
+                    .isNotNull()
+                    .extracting(SpringLensException::getCode)
+                    .isEqualTo("OAUTH2_CONFIGURATION_ERROR");
+        }
+    }
+
+    @Test
+    void appliesLocalScopeToOAuth2Endpoints() {
+        SpringLensProperties properties = defaults();
+        configureValidOAuth2(properties);
+        properties.getOauth2().setAuthorizationUri("http://auth.example.com/auth");
+        assertCode("NON_LOCALHOST_BLOCKED", new StartupSecurityValidator(properties));
+
+        SpringLensProperties allowed = defaults();
+        configureValidOAuth2(allowed);
+        allowed.setAllowNonLocalhost("true");
+        allowed.getOauth2().setAuthorizationUri("https://auth.example.com/auth");
+        allowed.getOauth2().setTokenUri("https://auth.example.com/token");
+        assertThatCode(new StartupSecurityValidator(allowed)::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
+    void ignoresOAuth2SettingsWhenDisabled() {
+        SpringLensProperties properties = defaults();
+        properties.getOauth2().setAuthorizationUri("not a url");
+        properties.getOauth2().setRedirectUri("invalid");
+
+        assertThatCode(new StartupSecurityValidator(properties)::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    private static void configureValidOAuth2(SpringLensProperties properties) {
+        SpringLensProperties.OAuth2 oauth2 = properties.getOauth2();
+        oauth2.setEnabled(true);
+        oauth2.setAuthorizationUri("http://localhost:8081/realms/demo/protocol/openid-connect/auth");
+        oauth2.setTokenUri("http://localhost:8081/realms/demo/protocol/openid-connect/token");
+        oauth2.setClientId("springlens");
+        oauth2.setRedirectUri("http://127.0.0.1:8765/callback");
+    }
+
     private static void assertCode(String expectedCode, StartupSecurityValidator validator) {
         SpringLensException ex = catchThrowableOfType(validator::afterPropertiesSet, SpringLensException.class);
         assertThat(ex).isNotNull();

@@ -7,6 +7,7 @@ import java.util.Locale;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -17,6 +18,7 @@ import dev.springlens.ErrorCodes;
 import dev.springlens.SpringLensException;
 import dev.springlens.config.SpringLensProperties;
 import dev.springlens.json.JsonNodes;
+import dev.springlens.oauth2.AccessTokenProvider;
 import dev.springlens.security.LocalhostGuard;
 import dev.springlens.security.SecretMasker;
 import tools.jackson.core.JacksonException;
@@ -24,8 +26,10 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Minimal Actuator client: reads JSON endpoints and reads/writes logger levels. SpringLens does
- * not handle authentication: a protected endpoint (401/403) produces
+ * Minimal Actuator client: reads JSON endpoints and reads/writes logger levels. Actuator calls
+ * are unauthenticated by default; when {@code springlens.oauth2.enabled} and
+ * {@code springlens.oauth2.apply-to-actuator} are both true, the configured OAuth2 bearer token
+ * is attached. A protected endpoint otherwise (401/403) produces
  * {@link ErrorCodes#ACTUATOR_ACCESS_DENIED}.
  *
  * <p>All errors are converted to {@link SpringLensException} with a stable code and action hint.
@@ -43,16 +47,18 @@ public class ActuatorClient {
             "Expose the endpoint in the target application, e.g. management.endpoints.web.exposure.include="
                     + "health,info,beans,conditions,mappings,env,loggers,flyway.";
     private static final String SECURITY_HINT =
-            "The Actuator endpoint appears to be secured. SpringLens does not handle Actuator authentication; "
-                    + "allow local access to /actuator/** or front the target with a gateway that adds credentials.";
+            "The Actuator endpoint appears to be secured. SpringLens does not authenticate Actuator calls by default; "
+                    + "allow local access to /actuator/**, front the target with a gateway, or enable "
+                    + "SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR=true with a token Actuator accepts.";
 
     private final RestClient restClient;
     private final LocalhostGuard guard;
     private final SpringLensProperties properties;
     private final JsonMapper jsonMapper;
+    private final AccessTokenProvider tokenProvider;
 
     /**
-     * Creates the Actuator client.
+     * Creates an Actuator client without OAuth2 bearer injection.
      *
      * @param restClient {@code RestClient} configured without redirection and with timeouts
      * @param guard local scope guard applied to each URL
@@ -61,10 +67,27 @@ public class ActuatorClient {
      */
     public ActuatorClient(RestClient restClient, LocalhostGuard guard, SpringLensProperties properties,
             JsonMapper jsonMapper) {
+        this(restClient, guard, properties, jsonMapper, null);
+    }
+
+    /**
+     * Creates the Actuator client with optional OAuth2 bearer token injection.
+     *
+     * @param restClient {@code RestClient} configured without redirection and with timeouts
+     * @param guard local scope guard applied to each URL
+     * @param properties SpringLens configuration (Actuator base URL and OAuth2 settings)
+     * @param jsonMapper Jackson mapper to parse JSON responses
+     * @param tokenProvider optional OAuth2 token provider used when
+     *        {@code springlens.oauth2.apply-to-actuator} is true
+     */
+    @Autowired
+    public ActuatorClient(RestClient restClient, LocalhostGuard guard, SpringLensProperties properties,
+            JsonMapper jsonMapper, AccessTokenProvider tokenProvider) {
         this.restClient = restClient;
         this.guard = guard;
         this.properties = properties;
         this.jsonMapper = jsonMapper;
+        this.tokenProvider = tokenProvider;
     }
 
     private record RawResponse(int status, String body, String contentType) {
@@ -170,9 +193,28 @@ public class ActuatorClient {
         throw mapError("POST", path, response, true);
     }
 
+    /**
+     * Acquires the OAuth2 access token before an operation that takes a trace lock or performs a
+     * side effect, when {@code springlens.oauth2.apply-to-actuator} is enabled.
+     *
+     * <p>This method performs no Actuator HTTP call. It is a no-op unless OAuth2 is enabled and
+     * applied to Actuator.</p>
+     *
+     * @throws SpringLensException with an {@code OAUTH2_*} code if authentication fails
+     */
+    public void prepareAuthorization() {
+        if (usesOAuth2Bearer()) {
+            resolveBearerToken();
+        }
+    }
+
     private RawResponse send(HttpMethod method, URI uri, String jsonBody) {
         try {
+            String bearerToken = usesOAuth2Bearer() ? resolveBearerToken() : null;
             RestClient.RequestBodySpec spec = restClient.method(method).uri(uri).accept(MediaType.APPLICATION_JSON);
+            if (bearerToken != null) {
+                spec.headers(httpHeaders -> httpHeaders.set("Authorization", "Bearer " + bearerToken));
+            }
             if (jsonBody != null) {
                 spec.contentType(MediaType.APPLICATION_JSON).body(jsonBody);
             }
@@ -209,11 +251,44 @@ public class ActuatorClient {
         return guard.validateHttpUri(base + endpointPath, "Actuator request URL");
     }
 
+    private boolean usesOAuth2Bearer() {
+        return properties.getOauth2().isEnabled() && properties.getOauth2().isApplyToActuator();
+    }
+
+    private String resolveBearerToken() {
+        if (tokenProvider == null) {
+            throw new SpringLensException(ErrorCodes.OAUTH2_CONFIGURATION_ERROR,
+                    "OAuth2 is enabled for Actuator but no access token provider is configured.",
+                    "Restart SpringLens with the OAuth2 Spring beans enabled or disable SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR.");
+        }
+        String token = tokenProvider.accessToken();
+        if (token == null || token.isBlank() || containsControlCharacter(token)) {
+            throw new SpringLensException(ErrorCodes.OAUTH2_TOKEN_ERROR,
+                    "The OAuth2 provider returned an empty or invalid access token.",
+                    "Retry authentication or check the OAuth2 configuration.");
+        }
+        return token;
+    }
+
+    private static boolean containsControlCharacter(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch == 0x7f) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private SpringLensException mapError(String method, String path, RawResponse response, boolean loggerEndpoint) {
         int status = response.status();
         if (status == 401 || status == 403) {
+            String hint = usesOAuth2Bearer()
+                    ? "The Actuator endpoint rejected the OAuth2 access token (HTTP " + status + "). Check scopes, "
+                            + "audience and issuer acceptance for Actuator, or disable SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR."
+                    : SECURITY_HINT;
             return new SpringLensException(ErrorCodes.ACTUATOR_ACCESS_DENIED,
-                    "Actuator refused " + method + " " + path + " with HTTP " + status + ".", SECURITY_HINT);
+                    "Actuator refused " + method + " " + path + " with HTTP " + status + ".", hint);
         }
         if (status == 404) {
             if (loggerEndpoint) {

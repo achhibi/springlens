@@ -78,6 +78,8 @@ public class EndpointTraceService {
     public ObjectNode trace(String method, String path, String headersJson, String body) {
         // Validate the request before taking the lock or touching the log.
         TargetHttpClient.PreparedRequest request = targetHttpClient.prepare(method, path, headersJson, body);
+        // Complete any OAuth2 browser login before taking the lock or snapshotting the log.
+        targetHttpClient.prepareAuthorization(request);
         return traceCoordinator.runExclusive(() -> doTrace(request, path));
     }
 

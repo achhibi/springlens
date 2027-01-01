@@ -8,6 +8,7 @@ import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -17,6 +18,7 @@ import org.springframework.web.client.RestClientException;
 import dev.springlens.ErrorCodes;
 import dev.springlens.SpringLensException;
 import dev.springlens.config.SpringLensProperties;
+import dev.springlens.oauth2.AccessTokenProvider;
 import dev.springlens.security.LocalhostGuard;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -61,9 +63,10 @@ public class TargetHttpClient {
     private final LocalhostGuard guard;
     private final SpringLensProperties properties;
     private final JsonMapper jsonMapper;
+    private final AccessTokenProvider tokenProvider;
 
     /**
-     * Creates the target HTTP client.
+     * Creates the target HTTP client without OAuth2 token injection.
      *
      * @param restClient {@code RestClient} configured without redirects and with timeouts
      * @param guard local scope guard applied to every URL
@@ -72,10 +75,26 @@ public class TargetHttpClient {
      */
     public TargetHttpClient(RestClient restClient, LocalhostGuard guard, SpringLensProperties properties,
             JsonMapper jsonMapper) {
+        this(restClient, guard, properties, jsonMapper, null);
+    }
+
+    /**
+     * Creates the target HTTP client with optional OAuth2 bearer token injection.
+     *
+     * @param restClient {@code RestClient} configured without redirects and with timeouts
+     * @param guard local scope guard applied to every URL
+     * @param properties SpringLens configuration (target base URL and OAuth2 settings)
+     * @param jsonMapper mapper used to parse {@code headersJson}
+     * @param tokenProvider optional OAuth2 token provider; {@code null} disables injection
+     */
+    @Autowired
+    public TargetHttpClient(RestClient restClient, LocalhostGuard guard, SpringLensProperties properties,
+            JsonMapper jsonMapper, AccessTokenProvider tokenProvider) {
         this.restClient = restClient;
         this.guard = guard;
         this.properties = properties;
         this.jsonMapper = jsonMapper;
+        this.tokenProvider = tokenProvider;
     }
 
     /**
@@ -141,10 +160,30 @@ public class TargetHttpClient {
     }
 
     /**
+     * Ensures an OAuth2 access token is ready before the caller takes a trace lock, snapshots a
+     * log file or changes a logger level.
+     *
+     * <p>This method is a no-op when OAuth2 is disabled or when the request already carries an
+     * explicit {@code Authorization} header. Otherwise it may block while the browser login runs.</p>
+     *
+     * @param request validated request from {@link #prepare}
+     * @throws SpringLensException with an {@code OAUTH2_*} code if authentication fails
+     */
+    public void prepareAuthorization(PreparedRequest request) {
+        if (needsBearerToken(request)) {
+            resolveBearerToken();
+        }
+    }
+
+    /**
      * Exécute une requête préparée. Les erreurs de transport et les rejets du client HTTP
      * ({@link IllegalArgumentException} pour un header restreint) sont convertis en
      * {@link HttpCallResult} avec {@code statusCode == null} et un message dans
      * {@code transportError} ; les statuts HTTP 4xx/5xx sont retournés normalement.
+     *
+     * <p>When OAuth2 is enabled and the request has no explicit {@code Authorization} header, a
+     * bearer token is added at execution time. Explicit headers always take precedence, and a 401
+     * response is returned as-is without retrying the request.</p>
      *
      * @param request requête issue de {@link #prepare}
      * @return le résultat de l'appel, jamais {@code null}
@@ -152,10 +191,16 @@ public class TargetHttpClient {
     public HttpCallResult execute(PreparedRequest request) {
         long start = System.nanoTime();
         try {
+            String bearerToken = needsBearerToken(request) ? resolveBearerToken() : null;
             HttpMethod httpMethod = HttpMethod.valueOf(request.method());
             RestClient.RequestBodySpec spec = restClient.method(httpMethod).uri(request.uri());
-            if (!request.headers().isEmpty()) {
-                spec.headers(httpHeaders -> request.headers().forEach(httpHeaders::add));
+            if (!request.headers().isEmpty() || bearerToken != null) {
+                spec.headers(httpHeaders -> {
+                    request.headers().forEach(httpHeaders::add);
+                    if (bearerToken != null) {
+                        httpHeaders.set("Authorization", "Bearer " + bearerToken);
+                    }
+                });
             }
             if (request.method().equals("POST") && request.body() != null && !request.body().isEmpty()) {
                 if (!containsHeaderIgnoreCase(request.headers(), "Content-Type")) {
@@ -186,6 +231,38 @@ public class TargetHttpClient {
             long elapsed = Math.max(0, (System.nanoTime() - start) / 1_000_000);
             return new HttpCallResult(null, elapsed, null, false, "Request rejected by HTTP client (restricted header or invalid value)");
         }
+    }
+
+    private boolean needsBearerToken(PreparedRequest request) {
+        if (!properties.getOauth2().isEnabled() || containsHeaderIgnoreCase(request.headers(), "Authorization")) {
+            return false;
+        }
+        if (tokenProvider == null) {
+            throw new SpringLensException(ErrorCodes.OAUTH2_CONFIGURATION_ERROR,
+                    "OAuth2 is enabled but no access token provider is configured.",
+                    "Restart SpringLens with the OAuth2 Spring beans enabled or disable SPRINGLENS_OAUTH2_ENABLED.");
+        }
+        return true;
+    }
+
+    private String resolveBearerToken() {
+        String token = tokenProvider.accessToken();
+        if (token == null || token.isBlank() || containsControlCharacter(token)) {
+            throw new SpringLensException(ErrorCodes.OAUTH2_TOKEN_ERROR,
+                    "The OAuth2 provider returned an empty or invalid access token.",
+                    "Retry authentication or check the OAuth2 configuration.");
+        }
+        return token;
+    }
+
+    private static boolean containsControlCharacter(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch == 0x7f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean containsHeaderIgnoreCase(Map<String, String> headers, String name) {

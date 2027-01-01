@@ -14,7 +14,8 @@ in [`SECURITY.md`](SECURITY.md).
 | **No secret leakage** | `SecretMasker` masks sensitive keys/headers/text (`***MASKED***`) before any filtering, preview or client return. Request and response headers are never returned. |
 | **`stdout` reserved for JSON-RPC** | Logback writes exclusively to `stderr` (`logback-spring.xml`), Spring banner and ANSI colors are disabled. |
 | **Stable error contract** | All business errors are `SpringLensException` with codes from `ErrorCodes`, serialized by `ToolResults` as `{"error","message","hint"}`. |
-| **Before any side effect** | `TargetHttpClient.prepare` validates method, path, headers, body and URL before any lock acquisition, any log snapshot or any logger level modification. |
+| **Before any side effect** | `TargetHttpClient.prepare` validates method, path, headers, body and URL before any lock acquisition, any log snapshot or any logger level modification. When optional OAuth2 is enabled, `prepareAuthorization` completes the browser login before the lock. |
+| **Optional OAuth2** | Disabled by default. `OAuth2TokenService` performs Authorization Code + PKCE (S256) on demand, caches tokens in memory, and feeds `TargetHttpClient` (and optionally `ActuatorClient`). |
 
 ## 2. Component Overview
 
@@ -33,6 +34,7 @@ flowchart TB
         SCHEMA["service/schema/<br/>SchemaSnapshotLoader · SchemaRenderer · SchemaSnapshot"]
         LOGSVC["service/<br/>LogTailService · LogLineParser · SqlLogParser · SqlNormalizer<br/>NPlusOneDetector · TraceCoordinator · LogWindowCapture · ToolArguments"]
         CLIENTS["client/<br/>ActuatorClient · TargetHttpClient<br/>HeadersParser · ResponsePreviewReader · TransportErrors"]
+        OAUTH["oauth2/<br/>OAuth2TokenService · AccessTokenProvider<br/>OAuth2Support · BrowserLauncher"]
         SEC["security/<br/>LocalhostGuard · SecretMasker<br/>SqlLexer · ReadOnlySqlValidator"]
         JDBC["service/ReadOnlyJdbcExecutor"]
     end
@@ -51,6 +53,9 @@ flowchart TB
     SVC --> CLIENTS
     SVC --> JDBC
     CLIENTS --> SEC
+    CLIENTS --> OAUTH
+    OAUTH --> SEC
+    OAUTH -->|"OAuth2 token request (no redirects)"| IdP["Keycloak / Authorization Server<br/>(optional, browser login)"]
     CLIENTS -->|"HTTP GET/HEAD/OPTIONS/POST"| Target
     JDBC --> SEC
     JDBC -->|"read-only JDBC"| PG
@@ -72,9 +77,12 @@ Each package has a single responsibility:
 - **`client`**: controlled HTTP access. `ActuatorClient` reads Actuator endpoints and drives `/actuator/loggers/{name}`;
   `TargetHttpClient` separates validation (`prepare`) and execution (`execute`), with `HeadersParser` and
   `ResponsePreviewReader` as helpers.
+- **`oauth2`**: optional Authorization Code + PKCE client (`OAuth2TokenService` implementing `AccessTokenProvider`),
+  configuration validation (`OAuth2Support`), browser launcher abstraction (`BrowserLauncher` /
+  `DesktopBrowserLauncher`). No token is persisted or exposed outside the HTTP clients.
 - **`security`**: scope guard (`LocalhostGuard`), masking (`SecretMasker`), SQL analysis (`SqlLexer` and `ReadOnlySqlValidator`).
 - **`config`**: `SPRINGLENS_*` variable-bound properties, `RestClient` without redirects, `JsonMapper`, MCP exposure,
-  fail-fast startup validation.
+  fail-fast startup validation (including OAuth2 endpoints/redirect URI when enabled).
 
 ## 3. Tool Call Life Cycle
 
@@ -141,6 +149,7 @@ sequenceDiagram
 
     C->>E: trace(method, path, headersJson, body)
     E->>H: prepare(...) — complete validation, no network
+    E->>H: prepareAuthorization(request) — optional OAuth2 login, before lock
     E->>K: runExclusive(...)
     K->>L: snapshot() — end-of-file position BEFORE call
     K->>H: execute(request)
@@ -157,7 +166,8 @@ sequenceDiagram
 
 Key points:
 
-- Validation (`prepare`) occurs **before** lock acquisition and before any snapshot.
+- Validation (`prepare`) occurs **before** lock acquisition and before any snapshot. When OAuth2 is enabled,
+  `prepareAuthorization` may open the browser login, still before acquiring the lock or snapshotting the log.
 - HTTP 4xx/5xx status is a normal result; only a transport error feeds `httpError`.
 - A snapshot or log file configuration error fails before the target call. A read error after the call is logged as `WARN`
   and exposed in `log.error` without masking the HTTP result.
@@ -179,6 +189,7 @@ sequenceDiagram
     participant H as TargetHttpClient
 
     B->>B: validate loggerName, level (DEBUG/TRACE), prepare(request)
+    B->>B: prepareAuthorization(request) + actuatorClient.prepareAuthorization() (optional OAuth2)
     B->>K: runExclusive(...)
     K->>A: GET /actuator/loggers/{name}
     A-->>K: originalConfiguredLevel, originalEffectiveLevel
@@ -248,8 +259,9 @@ contracts are in [`TOOLS.md`](TOOLS.md).
   returned threads, frames capped at `maxStackFrames`, text masked/truncated to 300 characters.
 - **`inspect_loggers`** (`LoggersInspectionService`): `GET /loggers`, sorted by name, max 300 loggers, names masked
   and truncated individually (no global `maskNode`), levels normalized to uppercase.
-- **`diagnose_setup`** (`SetupDiagnosisService`): validates URLs and host policy (`LocalhostGuard`), probes `/health`
-  then `beans`, `conditions`, `mappings`, `env`, `flyway`, `loggers`, `metrics` and `threaddump` via `ActuatorClient`,
+- **`diagnose_setup`** (`SetupDiagnosisService`): validates URLs and host policy (`LocalhostGuard`), reports the
+  OAuth2 enabled/disabled state (never the client secret), probes `/health` then `beans`, `conditions`, `mappings`,
+  `env`, `flyway`, `loggers`, `metrics` and `threaddump` via `ActuatorClient`,
   controls log file metadata (`LogTailService`: absent, empty, unreadable, not modified > 15 minutes) and executes
   via `ReadOnlyJdbcExecutor` `SELECT 1` then `SELECT to_regclass('pg_stat_statements') IS NOT NULL`. Failures are
   reported in `checks[]` (global status `OK`/`WARN`/`FAIL`), never raised as business errors.
@@ -278,7 +290,11 @@ contracts are in [`TOOLS.md`](TOOLS.md).
   (max 50 headers, value 8 Kio, JSON 32 Kio, valid HTTP header names, case-insensitive duplicates forbidden,
   client-prohibited headers), validates the path (relative, single `/`, no control characters or backslashes),
   the body (`POST` only, max 64 Kio) and the final URL via `LocalhostGuard` (simple concatenation, never `URI.resolve`);
+- `prepareAuthorization(request)` is a no-op when OAuth2 is disabled or when `headersJson` already contains an
+  `Authorization` header (case-insensitive); otherwise it acquires or refreshes the bearer token before any lock,
+  log snapshot or logger change;
 - `execute(...)` uses the shared `RestClient` (JDK `HttpClient` HTTP/1.1, `Redirect.NEVER`, 3 s / 30 s timeouts),
+  attaches `Authorization: Bearer <token>` when OAuth2 is enabled and no explicit `Authorization` header is present,
   reads the preview via `ResponsePreviewReader` (4 Kio read, masking **before** truncation to 1 024 characters,
   binary omitted) and converts transport errors into `HttpCallResult` (`statusCode == null`, `transportError`).
 
@@ -289,7 +305,9 @@ Reads Actuator endpoints in JSON via `getJson(path)` (`/beans`, `/conditions`, `
 error extracts and truncated to 300 characters — and exposes `getLoggerLevels` / `setLoggerLevel` for
 `/loggers/{name}`. Statuses 401/403 become `ACTUATOR_ACCESS_DENIED`, 404 `ACTUATOR_ENDPOINT_NOT_FOUND` or
 `LOGGER_NOT_FOUND`, 400 on logger level `LOGGER_LEVEL_REJECTED`; `ActuatorMetricsService` translates 404 to
-`METRIC_NOT_FOUND`. Every URL is re-validated by `LocalhostGuard`.
+`METRIC_NOT_FOUND`. Every URL is re-validated by `LocalhostGuard`. When both `springlens.oauth2.enabled` and
+`springlens.oauth2.apply-to-actuator` are true, the same bearer token is attached; `prepareAuthorization()` lets callers
+complete a login before taking a lock or performing a side effect. Open Actuator endpoints are unaffected by default.
 
 ### 5.3 `ReadOnlyJdbcExecutor`
 
@@ -307,7 +325,28 @@ open connection (DriverManager, no pool)
 
 `SQLException` messages are masked and truncated to 500 characters before being returned.
 
-### 5.4 Incremental Log Reading
+### 5.4 Optional OAuth2 Authorization Code + PKCE
+
+`OAuth2TokenService` is the only token holder. It is used lazily, on the first target call (or Actuator call when
+`apply-to-actuator=true`) that lacks an explicit `Authorization` header:
+
+1. use the cached access token while it is valid (expiry is `expires_in` minus a bounded skew);
+2. if a refresh token is available, try `grant_type=refresh_token`; a failure discards the cache and falls through;
+3. otherwise validate the authorization/token endpoints with `LocalhostGuard`, generate a random PKCE `code_verifier`
+   and `state`, start the loopback `HttpServer` callback on `127.0.0.1:<port>`, open the system browser on the
+   authorization URL (`response_type=code`, `redirect_uri`, `scope`, `state`, `code_challenge` with `S256`),
+   wait up to `authorization-timeout`;
+4. on callback, verify the method, path, single-use flag, `state` (constant time), absence of `error`, and the code;
+   stop the listener in a `finally`;
+5. exchange the code with `grant_type=authorization_code`, `code_verifier` and optional `client_secret` using the
+   shared no-redirect `RestClient`; parse only the expected JSON fields and sanitize token-endpoint errors;
+6. return the access token to the client, never to a tool response or log.
+
+Ordering guarantee: `BurstDebugService` calls both `TargetHttpClient.prepareAuthorization` and
+`ActuatorClient.prepareAuthorization` before the exclusive lock, so a pending login never holds `TraceCoordinator` or
+leaves a logger modified.
+
+### 5.5 Incremental Log Reading
 
 `LogTailService` captures the file size and file key (`BasicFileAttributes.fileKey`) before the call, then reads only
 the added bytes within a bounded window (lines and bytes). On rotation (key changed) or truncation
@@ -339,7 +378,8 @@ other clients on the target application: documentation recommends tracing withou
 2. `SpringLensProperties` binds `springlens.*` from `SPRINGLENS_*` variables; `allowNonLocalhost` is stored as `String`
    to accept only the literal `true` (case-insensitive, tolerating spaces around it).
 3. `StartupSecurityValidator.afterPropertiesSet` validates the target URL, the Actuator URL and, if specified,
-   the JDBC URL: a non-localhost host blocks startup except explicit authorization.
+   the JDBC URL: a non-localhost host blocks startup except explicit authorization. When OAuth2 is enabled, it also
+   validates the authorization/token endpoints (local-scope guard) and the loopback redirect URI.
 4. `McpToolsConfig` exposes the fifteen tools as `ToolCallbackProvider`; Spring AI publishes them on STDIO (historical
    `initialize` handshake by default, `SPRING_AI_MCP_SERVER_PROTOCOL=MODERN` as option).
 
@@ -355,12 +395,13 @@ other clients on the target application: documentation recommends tracing withou
 | `schema` split (snapshot / loader / renderer) | Separates SQL catalogue access, immutable model and JSON presentation. |
 | Masking before filtering | Prevents a filter from revealing the presence or value of a secret. |
 | Single `ToolResults` exit point | Homogeneous JSON contract and errors for the fifteen tools. |
-| French Javadoc, English tool descriptions | Internal documentation aligned with README; the client model expects English tool descriptions. |
+| OAuth2 optional and lazy | Keeps open Actuator/local targets zero-config, never blocks startup on an IdP, never holds the trace lock during a browser login, and keeps tokens out of model-visible data. |
+| English Javadoc/comments/docs and tool descriptions | The client model expects English tool descriptions and documentation stays consistent across the project. |
 
 ## 10. Quality and Extension
 
 - **Javadoc**: `mvn javadoc:javadoc` generates public Javadoc with `doclint=all` without warnings.
-- **Tests**: 316 unit tests JUnit Jupiter / AssertJ / Mockito, no Spring context nor external services.
+- **Tests**: 445 unit tests JUnit Jupiter / AssertJ / Mockito, no external services.
 - **Add a tool**: create a service in `service/`, a `@Tool` adapter in `tools/` using `ToolResults.run`, add it to
   `McpToolsConfig`, `McpToolsConfigTest`, then document the contract in `docs/TOOLS.md` and `README.md`.
 - **Add a context section**: add a constant to `ContextSection`, a projector in `service/context/` and the wiring in

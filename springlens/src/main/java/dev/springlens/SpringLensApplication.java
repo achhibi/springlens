@@ -41,8 +41,8 @@ public class SpringLensApplication {
     public static void main(String[] args) {
         ConfigurableApplicationContext context = SpringApplication.run(SpringLensApplication.class, args);
         SpringLensProperties properties = context.getBean(SpringLensProperties.class);
-        log.info("SpringLens MCP server ready on STDIO (target={}, actuator={}, dbConfigured={}, logFileConfigured={}, allowNonLocalhost={})",
+        log.info("SpringLens MCP server ready on STDIO (target={}, actuator={}, dbConfigured={}, logFileConfigured={}, allowNonLocalhost={}, oauth2Enabled={})",
                 properties.getTargetBaseUrl(), properties.getActuatorBaseUrl(), properties.hasDb(),
-                properties.hasLogFile(), properties.isAllowNonLocalhost());
+                properties.hasLogFile(), properties.isAllowNonLocalhost(), properties.getOauth2().isEnabled());
     }
 }
