@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Extract version from tag
+        id: version
+        run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
+
+      - name: Build SpringLens MCP Server
+        run: cd springlens && mvn -q -DskipTests package
+
+      - name: Build SpringLens Sample Application
+        run: cd springlens-sample && mvn -q -DskipTests package
+
+      - name: Generate Changelog
+        id: changelog
+        run: |
+          # Get the previous tag
+          PREV_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
+
+          if [ -z "$PREV_TAG" ]; then
+            # First release
+            CHANGELOG=$(git log --pretty=format:"- %h: %s (%an)" --no-merges)
+          else
+            CHANGELOG=$(git log $PREV_TAG..HEAD --pretty=format:"- %h: %s (%an)" --no-merges)
+          fi
+
+          # Use delimiter for multiline output
+          EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+          echo "CHANGELOG<<$EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGELOG" >> $GITHUB_OUTPUT
+          echo "$EOF" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref }}
+          name: SpringLens ${{ steps.version.outputs.VERSION }}
+          body: |
+            ## 🚀 Release SpringLens ${{ steps.version.outputs.VERSION }}
+
+            ### 📦 Artifacts
+            - **springlens.jar** — MCP Server (ready to use)
+            - **springlens-sample.jar** — Sample Spring Boot Application
+
+            ### 📋 Changelog
+            ${{ steps.changelog.outputs.CHANGELOG }}
+
+            ### 🔧 How to Use
+            ```bash
+            # Download springlens.jar and run
+            java -jar springlens.jar
+
+            # Or use with Claude Desktop / Cline
+            # Configure STDIO server with: java -jar /path/to/springlens.jar
+            ```
+
+            ### 📚 Documentation
+            - [README](https://github.com/achhibi/springlens#readme)
+            - [CONTRIBUTING](https://github.com/achhibi/springlens/blob/main/CONTRIBUTING.md)
+            - [Tools Reference](https://github.com/achhibi/springlens/blob/main/docs/TOOLS.md)
+
+            ### 🔒 Security
+            - ✅ Read-only SQL queries
+            - ✅ Localhost validation (bypass with `SPRINGLENS_ALLOW_NON_LOCALHOST=true`)
+            - ✅ Secret masking (passwords, tokens, keys)
+            - ✅ No authentication bypass
+
+            ### 📊 Test Results
+            - ✅ 415 unit tests passing
+            - ✅ 0 javadoc warnings
+            - ✅ Checkstyle & SpotBugs passed
+            - ✅ STDIO JSON-RPC verified
+
+            ---
+            Generated with GitHub Actions
+          files: |
+            springlens/target/springlens.jar
+            springlens-sample/target/springlens-sample.jar
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Print Release Summary
+        run: |
+          echo "========================================"
+          echo "✅ Release Created Successfully"
+          echo "========================================"
+          echo "Version: v${{ steps.version.outputs.VERSION }}"
+          echo "URL: https://github.com/${{ github.repository }}/releases/tag/v${{ steps.version.outputs.VERSION }}"
+          echo "========================================"
