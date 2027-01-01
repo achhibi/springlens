@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpringLens - MCP Server for Spring Boot Application Analysis</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <i class="fas fa-magnifying-glass"></i> SpringLens
+            </div>
+            <ul class="nav-menu">
+                <li><a href="#features">Features</a></li>
+                <li><a href="#tools">Tools</a></li>
+                <li><a href="#quick-start">Get Started</a></li>
+                <li><a href="https://github.com/achhibi/springlens" class="btn-github">
+                    <i class="fab fa-github"></i> GitHub
+                </a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="container">
+            <div class="hero-content">
+                <h1>SpringLens</h1>
+                <p class="hero-subtitle">Deep Diagnostics for Spring Boot Applications</p>
+                <p class="hero-description">
+                    A production-ready MCP server that inspects your Spring Boot application via HTTP.
+                    Trace SQL queries, analyze logs, diagnose performance issues, and optimize your database—all with guaranteed read-only access.
+                </p>
+                <div class="hero-buttons">
+                    <a href="https://github.com/achhibi/springlens" class="btn btn-primary">
+                        <i class="fab fa-github"></i> View on GitHub
+                    </a>
+                    <a href="https://github.com/achhibi/springlens/releases" class="btn btn-secondary">
+                        <i class="fas fa-download"></i> Download JAR
+                    </a>
+                </div>
+                <div class="hero-stats">
+                    <div class="stat">
+                        <strong>415</strong>
+                        <span>Unit Tests</span>
+                    </div>
+                    <div class="stat">
+                        <strong>15</strong>
+                        <span>Diagnostic Tools</span>
+                    </div>
+                    <div class="stat">
+                        <strong>4</strong>
+                        <span>Databases Supported</span>
+                    </div>
+                    <div class="stat">
+                        <strong>100%</strong>
+                        <span>Read-Only</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="features">
+        <div class="container">
+            <h2>Why SpringLens?</h2>
+            <div class="features-grid">
+                <div class="feature-card">
+                    <i class="fas fa-database"></i>
+                    <h3>SQL Analysis</h3>
+                    <p>Trace executed queries, detect N+1 patterns, explain query plans with EXPLAIN ANALYZE</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-chart-line"></i>
+                    <h3>Performance Metrics</h3>
+                    <p>Inspect memory, threads, garbage collection, and request latencies via Micrometer</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-file-lines"></i>
+                    <h3>Log Analysis</h3>
+                    <p>Capture logs, trace root causes, identify errors and warnings in real-time</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-cubes"></i>
+                    <h3>Schema Inspection</h3>
+                    <p>Browse database schema, analyze indexes, get index recommendations</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-shield"></i>
+                    <h3>Security Hardened</h3>
+                    <p>Read-only SQL, secret masking, localhost validation, no auth bypass</p>
+                </div>
+                <div class="feature-card">
+                    <i class="fas fa-globe"></i>
+                    <h3>Multi-SGBD</h3>
+                    <p>PostgreSQL, MySQL, MariaDB, and Oracle support out-of-the-box</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Tools Section -->
+    <section id="tools" class="tools">
+        <div class="container">
+            <h2>15 Diagnostic Tools</h2>
+            <p class="section-subtitle">Comprehensive analysis at your fingertips</p>
+            <div class="tools-grid">
+                <div class="tool">
+                    <strong>trace_endpoint_sql</strong>
+                    <span>SQL Queries</span>
+                </div>
+                <div class="tool">
+                    <strong>trace_endpoint_logs</strong>
+                    <span>Log Tracing</span>
+                </div>
+                <div class="tool">
+                    <strong>diagnose_endpoint</strong>
+                    <span>Root Cause</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_db_schema</strong>
+                    <span>Schema Info</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_db_stats</strong>
+                    <span>Statistics</span>
+                </div>
+                <div class="tool">
+                    <strong>suggest_indexes</strong>
+                    <span>Index Tips</span>
+                </div>
+                <div class="tool">
+                    <strong>explain_sql_query</strong>
+                    <span>Query Plans</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_actuator_metrics</strong>
+                    <span>Metrics</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_threads</strong>
+                    <span>Thread Dump</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_loggers</strong>
+                    <span>Logger Levels</span>
+                </div>
+                <div class="tool">
+                    <strong>debug_burst</strong>
+                    <span>Debug Logs</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_db_activity</strong>
+                    <span>DB Sessions</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_top_queries</strong>
+                    <span>Top SQL</span>
+                </div>
+                <div class="tool">
+                    <strong>diagnose_setup</strong>
+                    <span>Validation</span>
+                </div>
+                <div class="tool">
+                    <strong>inspect_spring_context</strong>
+                    <span>Spring Info</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Quick Start Section -->
+    <section id="quick-start" class="quick-start">
+        <div class="container">
+            <h2>Quick Start</h2>
+            <div class="quick-start-grid">
+                <div class="quick-step">
+                    <div class="step-number">1</div>
+                    <h3>Download JAR</h3>
+                    <p>Get the latest SpringLens JAR from <a href="https://github.com/achhibi/springlens/releases">Releases</a></p>
+                    <code>springlens.jar (40 MB)</code>
+                </div>
+                <div class="quick-step">
+                    <div class="step-number">2</div>
+                    <h3>Configure</h3>
+                    <p>Set environment variables for your target app and database</p>
+                    <code>SPRINGLENS_TARGET_BASE_URL=http://localhost:8080</code>
+                </div>
+                <div class="quick-step">
+                    <div class="step-number">3</div>
+                    <h3>Run</h3>
+                    <p>Start SpringLens as an MCP server</p>
+                    <code>java -jar springlens.jar</code>
+                </div>
+                <div class="quick-step">
+                    <div class="step-number">4</div>
+                    <h3>Connect</h3>
+                    <p>Use with Claude Desktop or Cline</p>
+                    <code>Configure STDIO: java -jar ...</code>
+                </div>
+            </div>
+            <div class="requirements">
+                <h4>Requirements</h4>
+                <ul>
+                    <li><i class="fas fa-check"></i> Java 17+ installed</li>
+                    <li><i class="fas fa-check"></i> Spring Boot application with Actuator</li>
+                    <li><i class="fas fa-check"></i> PostgreSQL, MySQL, MariaDB, or Oracle</li>
+                    <li><i class="fas fa-check"></i> Claude Desktop or Cline MCP client</li>
+                </ul>
+            </div>
+        </div>
+    </section>
+
+    <!-- Stats Section -->
+    <section class="stats">
+        <div class="container">
+            <div class="stat-card">
+                <div class="stat-number">76</div>
+                <div class="stat-label">Main Classes<br><small>100% audited</small></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">415</div>
+                <div class="stat-label">Unit Tests<br><small>All passing</small></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">0</div>
+                <div class="stat-label">Javadoc Warnings<br><small>doclint=all</small></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number">100%</div>
+                <div class="stat-label">Code Quality<br><small>SRP, no duplication</small></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA Section -->
+    <section class="cta">
+        <div class="container">
+            <h2>Ready to Diagnose Your Spring Boot App?</h2>
+            <p>Start analyzing your application with SpringLens today</p>
+            <div class="cta-buttons">
+                <a href="https://github.com/achhibi/springlens" class="btn btn-primary btn-large">
+                    <i class="fab fa-github"></i> View on GitHub
+                </a>
+                <a href="https://github.com/achhibi/springlens#readme" class="btn btn-secondary btn-large">
+                    <i class="fas fa-book"></i> Read Docs
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-section">
+                    <h4>SpringLens</h4>
+                    <p>MCP Server for Spring Boot Application Analysis & Diagnostics</p>
+                </div>
+                <div class="footer-section">
+                    <h4>Links</h4>
+                    <ul>
+                        <li><a href="https://github.com/achhibi/springlens">GitHub</a></li>
+                        <li><a href="https://github.com/achhibi/springlens/releases">Releases</a></li>
+                        <li><a href="https://github.com/achhibi/springlens/issues">Issues</a></li>
+                        <li><a href="https://github.com/achhibi/springlens/blob/main/CONTRIBUTING.md">Contributing</a></li>
+                    </ul>
+                </div>
+                <div class="footer-section">
+                    <h4>License</h4>
+                    <p>MIT License - Free and open source</p>
+                </div>
+            </div>
+            <div class="footer-bottom">
+                <p>&copy; 2025 SpringLens. Built with ❤️ for Spring Boot developers.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script src="js/main.js"></script>
+</body>
+</html>
