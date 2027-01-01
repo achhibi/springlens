@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: springlens
+  main:
+    web-application-type: none
+    banner-mode: off
+  output:
+    ansi:
+      enabled: never
+  ai:
+    mcp:
+      server:
+        name: springlens
+        version: 0.1.0
+        # STDIO is mandatory: Claude Desktop / Claude Code launch this process and speak JSON-RPC on stdin/stdout.
+        stdio: true
+        type: SYNC
+        # Intentionally no "protocol" property: legacy STDIO handshake (initialize), which recent
+        # Claude Code clients negotiate down to. Set SPRING_AI_MCP_SERVER_PROTOCOL=MODERN only if every client is modern.
+        request-timeout: 60s
+        instructions: >
+          SpringLens is a local-only, read-only diagnostic server for a running Spring Boot application.
+          It inspects Actuator endpoints, traces SQL logged during a single HTTP call, explains read-only
+          SELECT queries on the local PostgreSQL development database and inspects its schema. Use filters
+          whenever possible: responses are compact JSON and may be truncated.
+
+springlens:
+  target-base-url: ${SPRINGLENS_TARGET_BASE_URL:http://localhost:8080}
+  actuator-base-url: ${SPRINGLENS_ACTUATOR_BASE_URL:http://localhost:8080/actuator}
+  db-url: ${SPRINGLENS_DB_URL:}
+  db-user: ${SPRINGLENS_DB_USER:}
+  db-password: ${SPRINGLENS_DB_PASSWORD:}
+  # "auto" detects the dialect from the SPRINGLENS_DB_URL scheme (PostgreSQL when no URL is set).
+  # Explicit values: postgresql, mysql, mariadb, oracle (must match the URL scheme).
+  database: ${SPRINGLENS_DATABASE:auto}
+  log-file: ${SPRINGLENS_LOG_FILE:}
+  # Read as a String on purpose: only the literal value "true" enables non-localhost targets.
+  allow-non-localhost: ${SPRINGLENS_ALLOW_NON_LOCALHOST:false}
+
+logging:
+  level:
+    root: WARN
+    dev.springlens: INFO

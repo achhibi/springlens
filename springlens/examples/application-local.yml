@@ -1,0 +1,36 @@
+# Block to add to the target Spring Boot application
+# (e.g. src/main/resources/application-local.yml)
+# then start with the local profile:
+# mvn spring-boot:run -Dspring-boot.run.profiles=local
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/orders
+    username: orders_app
+    password: orders_app
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,beans,conditions,mappings,env,loggers,flyway,metrics,threaddump
+  endpoint:
+    env:
+      show-values: always
+
+logging:
+  file:
+    name: /tmp/orders-app.log
+  level:
+    root: INFO
+    org.hibernate.SQL: DEBUG

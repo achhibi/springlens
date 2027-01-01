@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "springlens": {
+      "command": "java",
+      "args": ["-jar", "/chemin/vers/springlens/target/springlens.jar"],
+      "env": {
+        "SPRINGLENS_TARGET_BASE_URL": "http://localhost:8080",
+        "SPRINGLENS_ACTUATOR_BASE_URL": "http://localhost:8080/actuator",
+        "SPRINGLENS_DB_URL": "jdbc:postgresql://localhost:5432/orders",
+        "SPRINGLENS_DB_USER": "springlens_ro",
+        "SPRINGLENS_DB_PASSWORD": "change-me",
+        "SPRINGLENS_LOG_FILE": "/tmp/orders-app.log",
+        "SPRINGLENS_ALLOW_NON_LOCALHOST": "false"
+      }
+    }
+  }
+}

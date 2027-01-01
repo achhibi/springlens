@@ -1,0 +1,62 @@
+<?xml version="1.0"?>
+<!DOCTYPE module PUBLIC
+        "-//Checkstyle//DTD Checkstyle Configuration 1.3//EN"
+        "https://checkstyle.org/dtds/configuration_1_3.dtd">
+<!--
+  SpringLens Checkstyle rules.
+  Only rules with severity "error" fail the build (violationSeverity=error in pom.xml); they protect
+  non-negotiable invariant 1 (stdout carries JSON-RPC only). All other rules are warnings for now.
+-->
+<module name="Checker">
+    <property name="charset" value="UTF-8"/>
+    <property name="severity" value="warning"/>
+    <property name="fileExtensions" value="java"/>
+
+    <module name="FileTabCharacter"/>
+    <module name="NewlineAtEndOfFile">
+        <property name="lineSeparator" value="lf_cr_crlf"/>
+    </module>
+    <module name="LineLength">
+        <property name="max" value="160"/>
+        <property name="ignorePattern" value="^\s*(import|package) |https?://"/>
+    </module>
+
+    <module name="TreeWalker">
+        <!-- Invariant 1: stdout is reserved for JSON-RPC. -->
+        <module name="Regexp">
+            <property name="id" value="noSystemOut"/>
+            <property name="format" value="System\s*\.\s*(out|err)\b"/>
+            <property name="illegalPattern" value="true"/>
+            <property name="ignoreComments" value="true"/>
+            <property name="severity" value="error"/>
+            <property name="message" value="System.out/System.err are forbidden: stdout carries JSON-RPC only, use SLF4J."/>
+        </module>
+        <module name="Regexp">
+            <property name="id" value="noPrintStackTrace"/>
+            <property name="format" value="\.printStackTrace\s*\("/>
+            <property name="illegalPattern" value="true"/>
+            <property name="ignoreComments" value="true"/>
+            <property name="severity" value="error"/>
+            <property name="message" value="printStackTrace() is forbidden: log through SLF4J."/>
+        </module>
+
+        <module name="AvoidStarImport"/>
+        <module name="RedundantImport"/>
+        <module name="UnusedImports"/>
+        <module name="IllegalImport"/>
+        <module name="EqualsHashCode"/>
+        <module name="EmptyStatement"/>
+        <module name="EmptyBlock">
+            <property name="option" value="text"/>
+        </module>
+        <module name="NeedBraces"/>
+        <module name="OneStatementPerLine"/>
+        <module name="MultipleVariableDeclarations"/>
+        <module name="UpperEll"/>
+        <module name="ModifierOrder"/>
+        <module name="SimplifyBooleanExpression"/>
+        <module name="SimplifyBooleanReturn"/>
+        <module name="StringLiteralEquality"/>
+        <module name="MissingOverride"/>
+    </module>
+</module>

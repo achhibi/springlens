@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- Never let Logback print internal status messages to stdout (stdout is reserved for MCP JSON-RPC). -->
+    <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+
+    <!-- The ONLY appender: stderr. No stdout appender must ever be added here. -->
+    <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%thread] %logger{40} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <logger name="dev.springlens" level="INFO"/>
+    <root level="WARN">
+        <appender-ref ref="STDERR"/>
+    </root>
+</configuration>
