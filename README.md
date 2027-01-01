@@ -289,6 +289,99 @@ SPRINGLENS_ALLOW_NON_LOCALHOST=false  # CAUTION: Only for trusted networks
 
 ---
 
+## 📦 Using GitHub Packages
+
+### Option 1: Download Pre-built JAR
+
+Download the latest JAR from **[Releases](https://github.com/achhibi/springlens/releases)**:
+
+```bash
+# Download v0.2.0
+wget https://github.com/achhibi/springlens/releases/download/v0.2.0/springlens.jar
+
+# Run directly
+java -jar springlens.jar
+```
+
+### Option 2: Use Maven Packages (GitHub Packages)
+
+Configure your `~/.m2/settings.xml`:
+
+```xml
+<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.0.0
+          http://maven.apache.org/xsd/settings-1.0.0.xsd">
+
+  <activeProfiles>
+    <activeProfile>github</activeProfile>
+  </activeProfiles>
+
+  <profiles>
+    <profile>
+      <id>github</id>
+      <repositories>
+        <repository>
+          <id>central</id>
+          <url>https://repo1.maven.org/maven2</url>
+        </repository>
+        <repository>
+          <id>github</id>
+          <url>https://maven.pkg.github.com/achhibi/springlens</url>
+          <snapshots>
+            <enabled>true</enabled>
+          </snapshots>
+        </repository>
+      </repositories>
+    </profile>
+  </profiles>
+
+  <servers>
+    <server>
+      <id>github</id>
+      <username>USERNAME</username>
+      <password>TOKEN</password>
+    </server>
+  </servers>
+</settings>
+```
+
+Replace:
+- `USERNAME` with your GitHub username
+- `TOKEN` with a GitHub Personal Access Token (with `read:packages` scope)
+
+Then add to your `pom.xml`:
+
+```xml
+<dependency>
+  <groupId>dev.springlens</groupId>
+  <artifactId>springlens</artifactId>
+  <version>0.2.0</version>
+</dependency>
+```
+
+### Option 3: Use Gradle
+
+Add to your `build.gradle`:
+
+```gradle
+repositories {
+  maven {
+    url = uri("https://maven.pkg.github.com/achhibi/springlens")
+    credentials {
+      username = System.getenv("GITHUB_ACTOR")
+      password = System.getenv("GITHUB_TOKEN")
+    }
+  }
+}
+
+dependencies {
+  implementation 'dev.springlens:springlens:0.2.0'
+}
+```
+
+---
+
 ## Testing
 
 ### Run Unit Tests

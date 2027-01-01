@@ -1,0 +1,68 @@
+name: Publish Packages to GitHub Packages
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Extract version from release tag
+        id: version
+        run: |
+          TAG=${GITHUB_REF#refs/tags/}
+          VERSION=${TAG#v}
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Publish SpringLens to GitHub Packages
+        run: |
+          cd springlens
+          mvn versions:set -DnewVersion=${{ steps.version.outputs.VERSION }}
+          mvn deploy -DskipTests -Dorg.slf4j.simpleLogger.defaultLogLevel=warn
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish SpringLens Sample to GitHub Packages
+        run: |
+          cd springlens-sample
+          mvn versions:set -DnewVersion=${{ steps.version.outputs.VERSION }}
+          mvn deploy -DskipTests -Dorg.slf4j.simpleLogger.defaultLogLevel=warn
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Print Package URLs
+        run: |
+          echo "========================================"
+          echo "✅ Packages Published Successfully!"
+          echo "========================================"
+          echo ""
+          echo "SpringLens MCP Server:"
+          echo "  Maven: https://github.com/achhibi/springlens/packages"
+          echo "  GroupId: dev.springlens"
+          echo "  ArtifactId: springlens"
+          echo "  Version: ${{ steps.version.outputs.VERSION }}"
+          echo ""
+          echo "SpringLens Sample:"
+          echo "  Maven: https://github.com/achhibi/springlens/packages"
+          echo "  GroupId: dev.springlens"
+          echo "  ArtifactId: springlens-sample"
+          echo "  Version: ${{ steps.version.outputs.VERSION }}"
+          echo ""
+          echo "========================================"
+          echo "See README.md for usage instructions"
+          echo "========================================"
