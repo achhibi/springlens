@@ -55,24 +55,29 @@ SpringLens is an **MCP server** that connects to your Spring Boot application an
 This is a **monorepo** containing two projects:
 
 ```
-springlens/
-├── springlens/                      # MCP Server (core)
+springlens/  (monorepo)
+│
+├── springlens/                      # ⭐ MCP Server (core)
+│   ├── README.md                    # 📖 MCP Server documentation
 │   ├── src/main/java/dev/springlens/
 │   │   ├── config/                  # Spring configuration
 │   │   ├── security/                # Security (LocalhostGuard, SecretMasker, etc.)
 │   │   ├── client/                  # HTTP & Actuator clients
 │   │   ├── service/                 # Business logic (15 tools)
 │   │   ├── tools/                   # MCP tool definitions
-│   │   ├── service/dialect/         # Multi-SGBD support
+│   │   ├── service/dialect/         # Multi-SGBD support (PostgreSQL, MySQL, etc.)
 │   │   └── service/schema/          # Database schema analysis
 │   ├── src/test/java/               # 415 unit tests
-│   ├── docs/                        # Architecture, Tools, Security
-│   ├── .github/workflows/           # GitHub Actions CI/CD
+│   ├── docs/
+│   │   ├── ARCHITECTURE.md          # System design & components
+│   │   ├── TOOLS.md                 # All 15 tools contract & examples
+│   │   └── SECURITY.md              # Security model & threats
 │   ├── target/springlens.jar        # Executable (40 MB)
-│   ├── CLAUDE.md                    # Developer guide
+│   ├── CLAUDE.md                    # Developer reference (for contributors)
 │   └── pom.xml
 │
-├── springlens-sample/               # Reference Test Application
+├── springlens-sample/               # ⭐ Reference Test Application
+│   ├── README.md                    # 📖 Sample application documentation
 │   ├── src/main/java/dev/springlens/sample/
 │   │   ├── controller/              # REST endpoints
 │   │   ├── service/                 # Business logic
@@ -81,19 +86,51 @@ springlens/
 │   ├── src/main/resources/
 │   │   ├── application.yml          # Configuration
 │   │   └── data.sql                 # Sample data
-│   ├── docs/                        # SETUP, ENDPOINTS, TESTING
+│   ├── docs/                        # Testing scenarios & endpoint docs
 │   ├── examples/                    # Test scripts
 │   ├── target/springlens-sample.jar # Executable (56 MB)
 │   └── pom.xml
 │
 ├── .github/workflows/
-│   └── ci.yml                       # GitHub Actions CI/CD Pipeline
-├── README.md                        # This file
+│   ├── ci.yml                       # CI/CD: Compile, Test, Verify
+│   └── release.yml                  # Release automation (on git tags)
+│
+├── docs/                            # (Repository-level docs)
+│   └── [future: deployment guide, architecture diagrams]
+│
+├── README.md                        # 📖 This file (project overview & quick start)
+├── CONTRIBUTING.md                  # 📖 How to contribute
+├── RELEASE.md                       # 📖 Release process & versioning
+├── SAMPLE_INTEGRATION_SUMMARY.md    # 📖 Integration guide (MCP ↔ Sample)
 ├── LICENSE                          # MIT License
-├── CONTRIBUTING.md                  # Contributing guide
-├── SAMPLE_INTEGRATION_SUMMARY.md    # Integration guide
-└── .gitignore
+├── .gitignore                       # Git ignore patterns
+└── .git/                            # Git repository
 ```
+
+---
+
+## 📚 Documentation
+
+### Project Documentation
+- **[springlens/README.md](springlens/README.md)** — Complete MCP Server documentation (prerequisites, setup, tools, security)
+- **[springlens-sample/README.md](springlens-sample/README.md)** — Sample Spring Boot application (endpoints, setup, testing)
+- **[SAMPLE_INTEGRATION_SUMMARY.md](SAMPLE_INTEGRATION_SUMMARY.md)** — Integration guide between SpringLens and Sample App
+
+### Architecture & Design
+- **[docs/ARCHITECTURE.md](springlens/docs/ARCHITECTURE.md)** — System design, components, data flow
+- **[docs/TOOLS.md](springlens/docs/TOOLS.md)** — Contract of all 15 diagnostic tools
+- **[docs/SECURITY.md](springlens/docs/SECURITY.md)** — Security model, threats, safeguards
+
+### Development
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — How to contribute (setup, workflow, guidelines)
+- **[RELEASE.md](RELEASE.md)** — Release process and automation
+- **[springlens/CLAUDE.md](springlens/CLAUDE.md)** — Developer reference (invariants, conventions, pitfalls)
+
+### Getting Started
+1. Start with **[README.md](README.md)** (this file) for overview
+2. Read **[springlens/README.md](springlens/README.md)** for detailed MCP Server setup
+3. Try the **[springlens-sample/README.md](springlens-sample/README.md)** for testing
+4. See **[docs/TOOLS.md](springlens/docs/TOOLS.md)** for tool examples
 
 ---
 
