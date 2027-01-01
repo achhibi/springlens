@@ -45,7 +45,13 @@
       "Bash(curl -s http://localhost:8080/api/users)",
       "Bash(pkill -f \"springlens-sample.jar\")",
       "Bash(git rm *)",
-      "Bash(xargs -0 git add)"
+      "Bash(xargs -0 git add)",
+      "Bash(git commit -m 'Add comprehensive README for GitHub publication *)",
+      "Bash(git commit -m 'Add LICENSE and CONTRIBUTING guide for GitHub publication *)",
+      "Bash(git commit -m 'Fix: Update GitHub Actions workflow and rename project to springlens *)",
+      "Read(//d/WSL/Projets/**)",
+      "Bash(ls -la)",
+      "Bash(mv opencode *)"
     ]
   }
 }
