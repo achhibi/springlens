@@ -68,11 +68,12 @@ jobs:
             exit 1
           fi
 
-          # Verify 15 tools in response
-          if grep '"tools"' /tmp/springlens-stdout.log | grep -q "15"; then
-            echo "✅ STDIO smoke test passed - 15 tools verified"
+          # Verify 15 tools in response (count "name": occurrences)
+          TOOL_COUNT=$(grep -o '"name":"' /tmp/springlens-stdout.log | wc -l)
+          if [ "$TOOL_COUNT" -ge 15 ]; then
+            echo "✅ STDIO smoke test passed - $TOOL_COUNT tools verified"
           else
-            echo "❌ Tools not found in response"
+            echo "❌ Expected 15+ tools, found $TOOL_COUNT"
             cat /tmp/springlens-stdout.log
             exit 1
           fi
