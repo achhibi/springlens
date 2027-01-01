@@ -3,17 +3,17 @@ package dev.springlens.client;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Résultat d'un appel HTTP vers l'application cible.
+ * Result of an HTTP call to the target application.
  *
- * @param statusCode statut HTTP, ou {@code null} si la requête n'a pas pu être envoyée ou
- *        qu'aucune réponse n'est arrivée
- * @param durationMs durée murale de l'appel en millisecondes
- * @param responsePreview aperçu textuel masqué et borné du corps de réponse ({@code null} si
- *        aucun corps)
- * @param responsePreviewTruncated {@code true} si l'aperçu a été raccourci ou si le corps était
- *        binaire ou trop volumineux
- * @param transportError description lisible d'une erreur de transport ({@code null} en cas de
- *        succès)
+ * @param statusCode HTTP status code, or {@code null} if the request could not be sent or
+ *        no response was received
+ * @param durationMs wall-clock duration of the call in milliseconds
+ * @param responsePreview masked and bounded text preview of the response body ({@code null} if
+ *        no body)
+ * @param responsePreviewTruncated {@code true} if the preview was truncated or the body was
+ *        binary or too large
+ * @param transportError human-readable description of a transport error ({@code null} on
+ *        success)
  */
 public record HttpCallResult(
         Integer statusCode,

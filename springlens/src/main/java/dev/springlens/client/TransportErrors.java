@@ -8,8 +8,8 @@ import java.net.http.HttpTimeoutException;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Convertit les exceptions de transport en messages courts et sans secret. N'inclut jamais
- * d'URL, de header ni de détail de configuration.
+ * Converts transport exceptions into short, secret-free messages. Never includes URL,
+ * header, or configuration details.
  */
 public final class TransportErrors {
 
@@ -17,12 +17,12 @@ public final class TransportErrors {
     }
 
     /**
-     * Parcourt la chaîne des causes d'une exception pour produire un motif lisible et stable
-     * (timeout, connexion refusée, hôte inconnu...). Le résultat ne contient que des libellés
-     * fixes et, en dernier recours, le nom simple de la classe d'exception.
+     * Walks the exception cause chain to produce a readable and stable pattern
+     * (timeout, connection refused, unknown host...). The result contains only fixed labels
+     * and, as a last resort, the simple class name of the exception.
      *
-     * @param throwable exception de transport, jamais {@code null} en pratique
-     * @return un message court en anglais (par exemple {@code Request timed out})
+     * @param throwable transport exception, never {@code null} in practice
+     * @return a short message in English (for example {@code Request timed out})
      */
     public static String describe(Throwable throwable) {
         Throwable current = throwable;

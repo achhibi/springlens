@@ -24,13 +24,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Client Actuator minimaliste : lecture d'endpoints JSON et lecture/écriture des niveaux de
- * loggers. SpringLens ne gère aucune authentification : un endpoint protégé (401/403) produit
+ * Minimal Actuator client: reads JSON endpoints and reads/writes logger levels. SpringLens does
+ * not handle authentication: a protected endpoint (401/403) produces
  * {@link ErrorCodes#ACTUATOR_ACCESS_DENIED}.
  *
- * <p>Toutes les erreurs sont converties en {@link SpringLensException} avec un code stable et une
- * piste d'action. Les réponses dépassant 16 Mio sont refusées, les extraits d'erreur sont masqués
- * et tronqués, et chaque URL est revalidée par {@link LocalhostGuard} avant l'appel.</p>
+ * <p>All errors are converted to {@link SpringLensException} with a stable code and action hint.
+ * Responses exceeding 16 MiB are rejected, error snippets are masked and truncated, and each URL
+ * is revalidated by {@link LocalhostGuard} before the call.</p>
  */
 @Component
 public class ActuatorClient {
@@ -52,12 +52,12 @@ public class ActuatorClient {
     private final JsonMapper jsonMapper;
 
     /**
-     * Crée le client Actuator.
+     * Creates the Actuator client.
      *
-     * @param restClient {@code RestClient} configuré sans redirection et avec timeouts
-     * @param guard garde de périmètre local appliquée à chaque URL
-     * @param properties configuration SpringLens (URL de base Actuator)
-     * @param jsonMapper mapper Jackson pour analyser les réponses JSON
+     * @param restClient {@code RestClient} configured without redirection and with timeouts
+     * @param guard local scope guard applied to each URL
+     * @param properties SpringLens configuration (Actuator base URL)
+     * @param jsonMapper Jackson mapper to parse JSON responses
      */
     public ActuatorClient(RestClient restClient, LocalhostGuard guard, SpringLensProperties properties,
             JsonMapper jsonMapper) {
@@ -71,15 +71,15 @@ public class ActuatorClient {
     }
 
     /**
-     * Lit un endpoint Actuator (par exemple {@code /beans}) et retourne l'arbre JSON analysé.
+     * Reads an Actuator endpoint (for example {@code /beans}) and returns the parsed JSON tree.
      *
-     * @param endpointPath chemin relatif de l'endpoint, commençant par {@code /}
-     * @return l'arbre JSON de la réponse, jamais {@code null}
-     * @throws SpringLensException codes {@link ErrorCodes#ACTUATOR_INVALID_RESPONSE} (réponse vide
-     *         ou JSON invalide), {@link ErrorCodes#ACTUATOR_RESPONSE_TOO_LARGE},
+     * @param endpointPath relative path of the endpoint, starting with {@code /}
+     * @return the JSON tree of the response, never {@code null}
+     * @throws SpringLensException codes {@link ErrorCodes#ACTUATOR_INVALID_RESPONSE} (empty
+     *         response or invalid JSON), {@link ErrorCodes#ACTUATOR_RESPONSE_TOO_LARGE},
      *         {@link ErrorCodes#ACTUATOR_ACCESS_DENIED}, {@link ErrorCodes#ACTUATOR_ENDPOINT_NOT_FOUND},
-     *         {@link ErrorCodes#ACTUATOR_HTTP_ERROR}, {@link ErrorCodes#TARGET_UNREACHABLE} ou une
-     *         erreur de {@link LocalhostGuard}
+     *         {@link ErrorCodes#ACTUATOR_HTTP_ERROR}, {@link ErrorCodes#TARGET_UNREACHABLE} or an
+     *         error from {@link LocalhostGuard}
      */
     public JsonNode getJson(String endpointPath) {
         URI uri = buildActuatorUri(endpointPath);
@@ -102,13 +102,13 @@ public class ActuatorClient {
     }
 
     /**
-     * Lit les niveaux configuré et effectif d'un logger.
+     * Reads the configured and effective levels of a logger.
      *
-     * @param loggerName nom du logger (par exemple {@code com.example.OrderService})
-     * @return la paire de niveaux ; {@code configuredLevel} vaut {@code null} si le logger hérite
-     *         de son niveau
-     * @throws SpringLensException code {@link ErrorCodes#LOGGER_NOT_FOUND} (HTTP 404) ou une
-     *         erreur Actuator générique
+     * @param loggerName logger name (for example {@code com.example.OrderService})
+     * @return the pair of levels; {@code configuredLevel} is {@code null} if the logger inherits
+     *         its level
+     * @throws SpringLensException code {@link ErrorCodes#LOGGER_NOT_FOUND} (HTTP 404) or a
+     *         generic Actuator error
      */
     public LoggerLevels getLoggerLevels(String loggerName) {
         String path = "/loggers/" + encodeLoggerName(loggerName);
@@ -138,15 +138,15 @@ public class ActuatorClient {
     }
 
     /**
-     * Définit (ou efface, quand {@code level} est {@code null}) le niveau configuré d'un logger.
-     * Le {@code POST /actuator/loggers/{name}} de Spring Boot accepte
-     * {@code {"configuredLevel": null}} pour retirer la surcharge et restaurer l'héritage.
+     * Sets (or clears when {@code level} is {@code null}) the configured level of a logger.
+     * Spring Boot's {@code POST /actuator/loggers/{name}} accepts
+     * {@code {"configuredLevel": null}} to remove the override and restore inheritance.
      *
-     * @param loggerName nom du logger à modifier
-     * @param level nouveau niveau ({@code TRACE}, {@code DEBUG}, {@code INFO}, {@code WARN},
-     *        {@code ERROR}, {@code FATAL}, {@code OFF}) ou {@code null} pour effacer
+     * @param loggerName logger name to modify
+     * @param level new level ({@code TRACE}, {@code DEBUG}, {@code INFO}, {@code WARN},
+     *        {@code ERROR}, {@code FATAL}, {@code OFF}) or {@code null} to clear
      * @throws SpringLensException code {@link ErrorCodes#LOGGER_LEVEL_REJECTED} (HTTP 400),
-     *         {@link ErrorCodes#LOGGER_NOT_FOUND} ou une erreur Actuator générique
+     *         {@link ErrorCodes#LOGGER_NOT_FOUND} or a generic Actuator error
      */
     public void setLoggerLevel(String loggerName, String level) {
         String path = "/loggers/" + encodeLoggerName(loggerName);
@@ -235,14 +235,14 @@ public class ActuatorClient {
     }
 
     /**
-     * Encode un nom de logger comme segment de chemin URL (les espaces deviennent {@code %20} et
-     * non {@code +}). Les points et {@code $} sont conservés par l'encodage.
+     * Encodes a logger name as a URL path segment (spaces become {@code %20} and
+     * not {@code +}). Dots and {@code $} are preserved by encoding.
      *
-     * @param loggerName nom du logger
-     * @return le segment encodé
+     * @param loggerName logger name
+     * @return the encoded segment
      */
     public static String encodeLoggerName(String loggerName) {
-        // URLEncoder transforme les espaces en '+' ; %20 est plus sûr dans un segment de chemin.
+        // URLEncoder converts spaces to '+'; %20 is safer in a path segment.
         return URLEncoder.encode(loggerName, StandardCharsets.UTF_8).replace("+", "%20");
     }
 

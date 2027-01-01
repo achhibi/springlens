@@ -11,20 +11,20 @@ import org.springframework.http.client.ClientHttpResponse;
 import dev.springlens.security.SecretMasker;
 
 /**
- * Extrait un aperçu textuel borné et masqué du corps d'une réponse HTTP.
+ * Extracts a bounded and masked text preview from an HTTP response body.
  *
- * <p>Règles :</p>
+ * <p>Rules:</p>
  * <ul>
- *   <li>un content-type binaire (ou un corps sans content-type contenant un octet NUL) n'est
- *       jamais renvoyé : seul un marqueur {@code [binary response omitted]} est produit ;</li>
- *   <li>au plus {@value #PREVIEW_READ_BYTES} octets sont lus, décodés en UTF-8 ;</li>
- *   <li>le texte est <strong>masqué avant d'être tronqué</strong> à {@value #PREVIEW_MAX_CHARS}
- *       caractères, pour qu'un secret ne soit jamais coupé en un fragment non masqué.</li>
+ *   <li>a binary content-type (or a body without content-type containing a null byte) is
+ *       never returned: only a marker {@code [binary response omitted]} is produced;</li>
+ *   <li>at most {@value #PREVIEW_READ_BYTES} bytes are read and decoded as UTF-8;</li>
+ *   <li>the text is <strong>masked before being truncated</strong> to {@value #PREVIEW_MAX_CHARS}
+ *       characters, so a secret is never cut into an unmasked fragment.</li>
  * </ul>
  */
 public final class ResponsePreviewReader {
 
-    /** Longueur maximale de l'aperçu textuel retourné. */
+    /** Maximum length of the returned text preview. */
     public static final int PREVIEW_MAX_CHARS = 1024;
 
     private static final int PREVIEW_READ_BYTES = 4096;
@@ -33,22 +33,22 @@ public final class ResponsePreviewReader {
     }
 
     /**
-     * Aperçu borné d'un corps de réponse.
+     * Bounded preview of a response body.
      *
-     * @param text texte masqué et tronqué (jamais {@code null}, éventuellement vide)
-     * @param truncated {@code true} si le corps était binaire, plus grand que la limite de lecture
-     *        ou si le texte masqué a été tronqué
+     * @param text masked and truncated text (never {@code null}, possibly empty)
+     * @param truncated {@code true} if the body was binary, larger than the read limit,
+     *        or if the masked text was truncated
      */
     public record Preview(String text, boolean truncated) {
     }
 
     /**
-     * Lit l'aperçu d'une réponse HTTP. Le flux de réponse est consommé (ou drainé pour un
-     * contenu binaire) et fermé.
+     * Reads the preview of an HTTP response. The response stream is consumed (or drained for
+     * binary content) and closed.
      *
-     * @param response réponse HTTP en cours d'échange
-     * @return l'aperçu textuel masqué et son indicateur de troncature
-     * @throws IOException si la lecture du corps échoue
+     * @param response HTTP response in exchange
+     * @return the masked text preview and its truncation indicator
+     * @throws IOException if reading the body fails
      */
     public static Preview read(ClientHttpResponse response) throws IOException {
         MediaType contentType = response.getHeaders().getContentType();
@@ -69,7 +69,7 @@ public final class ResponsePreviewReader {
             return new Preview("[binary response omitted]", true);
         }
         String decoded = new String(bytes, 0, usable, StandardCharsets.UTF_8);
-        // Masquer AVANT de tronquer pour qu'un secret ne soit jamais coupé en un fragment non masqué.
+        // Mask BEFORE truncating so a secret is never cut into an unmasked fragment.
         String masked = SecretMasker.maskText(decoded);
         if (masked.length() > PREVIEW_MAX_CHARS) {
             masked = masked.substring(0, PREVIEW_MAX_CHARS);
@@ -110,7 +110,7 @@ public final class ResponsePreviewReader {
             in.readNBytes(8192);
         }
         catch (IOException ignored) {
-            // L'aperçu est uniquement un bonus : ignorer les erreurs de drainage.
+            // The preview is only a bonus: ignore drain errors.
         }
     }
 }

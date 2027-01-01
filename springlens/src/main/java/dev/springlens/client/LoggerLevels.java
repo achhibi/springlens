@@ -1,12 +1,12 @@
 package dev.springlens.client;
 
 /**
- * Paire de niveaux d'un logger telle que retournée par
+ * Pair of logger levels as returned by
  * {@code GET /actuator/loggers/{name}}.
  *
- * @param configuredLevel niveau configuré explicitement, ou {@code null} si le logger hérite de
- *        son niveau effectif
- * @param effectiveLevel niveau effectif appliqué par le système de log
+ * @param configuredLevel explicitly configured level, or {@code null} if the logger inherits
+ *        its effective level
+ * @param effectiveLevel effective level applied by the logging system
  */
 public record LoggerLevels(String configuredLevel, String effectiveLevel) {
 }
