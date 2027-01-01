@@ -3,6 +3,12 @@ name: Publish Packages to GitHub Packages
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (e.g., 0.3.0)'
+        required: true
+        default: '0.1.0'
 
 permissions:
   contents: read
@@ -22,11 +28,15 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Extract version from release tag
+      - name: Extract version from release tag or input
         id: version
         run: |
-          TAG=${GITHUB_REF#refs/tags/}
-          VERSION=${TAG#v}
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION=${{ github.event.inputs.version }}
+          else
+            TAG=${GITHUB_REF#refs/tags/}
+            VERSION=${TAG#v}
+          fi
           echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Publish SpringLens to GitHub Packages
