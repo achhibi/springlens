@@ -521,64 +521,273 @@ a:hover {
    =================================== */
 
 .author {
-    background-color: var(--bg-secondary);
-    padding: 3rem 0;
+    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+    padding: 4rem 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+}
+
+.author::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    right: -10%;
+    width: 500px;
+    height: 500px;
+    background: radial-gradient(circle, rgba(88, 166, 255, 0.05) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.author-container {
+    position: relative;
+    z-index: 1;
+}
+
+.author-card {
+    display: grid;
+    grid-template-columns: 1fr 3fr;
+    gap: 3rem;
+    align-items: center;
+    background: linear-gradient(135deg, rgba(22, 27, 34, 0.5) 0%, rgba(13, 17, 23, 0.5) 100%);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 3rem;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s ease;
+}
+
+.author-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 20px 60px rgba(88, 166, 255, 0.15);
+    transform: translateY(-5px);
+}
+
+.author-avatar {
+    font-size: 6rem;
+    color: var(--accent);
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 150px;
+    height: 150px;
+    background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-secondary) 100%);
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    margin: 0 auto;
+    box-shadow: 0 0 30px rgba(88, 166, 255, 0.3);
+    animation: pulse-avatar 3s ease-in-out infinite;
+}
+
+@keyframes pulse-avatar {
+    0%, 100% {
+        box-shadow: 0 0 30px rgba(88, 166, 255, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 50px rgba(88, 166, 255, 0.5);
+    }
+}
+
+.author-content h2 {
+    font-size: 2.5rem;
+    color: var(--accent);
+    margin-bottom: 0.5rem;
+    font-weight: 900;
+}
+
+.author-title {
+    font-size: 1.1rem;
+    color: var(--text-secondary);
+    margin-bottom: 1.5rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+}
+
+.author-bio {
+    color: var(--text-secondary);
+    line-height: 1.8;
+    margin-bottom: 2rem;
+    font-size: 1.05rem;
+}
+
+.author-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+    padding: 1.5rem 0;
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
 }
 
-.author-card {
-    background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-secondary) 100%);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 2rem;
+.stat-item {
+    text-align: center;
 }
 
-.author-info h3 {
-    color: var(--text-primary);
-    font-size: 1.5rem;
-    margin-bottom: 1rem;
-}
-
-.author-info h3 strong {
+.stat-value {
+    display: block;
+    font-size: 1.8rem;
+    font-weight: 900;
     color: var(--accent);
+    margin-bottom: 0.5rem;
 }
 
-.author-info p {
+.stat-label {
+    display: block;
+    font-size: 0.9rem;
     color: var(--text-secondary);
-    line-height: 1.8;
-    margin-bottom: 1rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
 }
 
-.author-links {
+.author-socials {
     display: flex;
     gap: 1rem;
-    margin-top: 1.5rem;
     flex-wrap: wrap;
 }
 
-.author-link {
+.social-link {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1.5rem;
-    background-color: var(--bg-primary);
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 1rem 2rem;
+    background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-secondary) 100%);
+    border: 2px solid var(--border);
+    border-radius: 8px;
     color: var(--text-primary);
-    font-weight: 600;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
     transition: all 0.3s ease;
+    position: relative;
+    overflow: hidden;
 }
 
-.author-link:hover {
-    background-color: var(--border);
+.social-link::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: var(--accent);
+    z-index: -1;
+    transition: left 0.3s ease;
+}
+
+.social-link:hover::before {
+    left: 0;
+}
+
+.social-link:hover {
     border-color: var(--accent);
-    color: var(--accent);
-    transform: translateY(-2px);
+    color: var(--bg-primary);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px rgba(88, 166, 255, 0.3);
 }
 
-.author-link i {
-    font-size: 1.2rem;
+.social-link i {
+    font-size: 1.3rem;
+}
+
+.social-link.github {
+    border-color: #333;
+}
+
+.social-link.github:hover {
+    box-shadow: 0 10px 30px rgba(88, 166, 255, 0.3);
+}
+
+.social-link.linkedin {
+    border-color: #0077b5;
+}
+
+.social-link.linkedin:hover {
+    box-shadow: 0 10px 30px rgba(0, 119, 181, 0.3);
+}
+
+/* ===================================
+   RESPONSIVE - AUTHOR
+   =================================== */
+
+@media (max-width: 768px) {
+    .author-card {
+        grid-template-columns: 1fr;
+        gap: 2rem;
+        padding: 2rem;
+    }
+
+    .author-avatar {
+        width: 120px;
+        height: 120px;
+        font-size: 5rem;
+    }
+
+    .author-content h2 {
+        font-size: 2rem;
+    }
+
+    .author-stats {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+    }
+
+    .author-socials {
+        gap: 0.75rem;
+    }
+
+    .social-link {
+        padding: 0.75rem 1.5rem;
+        font-size: 0.95rem;
+    }
+
+    .social-link i {
+        font-size: 1.1rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .author {
+        padding: 2rem 0;
+    }
+
+    .author-card {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+        padding: 1.5rem;
+    }
+
+    .author-content h2 {
+        font-size: 1.5rem;
+    }
+
+    .author-title {
+        font-size: 1rem;
+    }
+
+    .author-bio {
+        font-size: 0.95rem;
+    }
+
+    .author-stats {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+
+    .social-link {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .author::before {
+        width: 300px;
+        height: 300px;
+    }
 }
 
 /* ===================================
