@@ -63,7 +63,7 @@ git push origin v0.2.0
 ### Release Notes Template
 The workflow automatically generates:
 ```markdown
-## 🚀 Release SpringLens v0.2.0
+## 🚀 Release SpringLensMCP v0.2.0
 
 ### 📦 Artifacts
 - **springlens.jar** — MCP Server (ready to use)

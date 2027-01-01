@@ -1,0 +1,28 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "springlens": {
+        "type": "local",
+        "command": [
+          "java",
+          "-jar",
+          "/mnt/dev/springlens/springlens/target/springlens.jar"
+        ],
+        "environment": {
+          "SPRINGLENS_TARGET_BASE_URL": "http://localhost:8080",
+          "SPRINGLENS_ACTUATOR_BASE_URL": "http://localhost:8080/actuator",
+          "SPRINGLENS_LOG_FILE": "/tmp/springlens-sample.log",
+          "SPRINGLENS_ALLOW_NON_LOCALHOST": "false",
+          "SPRINGLENS_DB_URL": "jdbc:postgresql://localhost:5432/springlens_sample",
+          "SPRINGLENS_DB_USER": "springlens_ro",
+          "SPRINGLENS_DB_PASSWORD": "springlens_ro"
+        },
+        "protocol": "legacy",
+        "timeout": {
+          "startup": 60000
+        }
+      }
+    }
+  }
+}

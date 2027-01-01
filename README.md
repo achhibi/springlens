@@ -1,4 +1,4 @@
-# SpringLens: MCP Server for Application Analysis & Diagnostics
+# SpringLensMCP: MCP Server for Application Analysis & Diagnostics
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Java](https://img.shields.io/badge/Java-17+-green.svg)](https://www.oracle.com/java/)
@@ -13,9 +13,9 @@
 
 ## 🎯 Overview
 
-### What is SpringLens?
+### What is SpringLensMCP?
 
-SpringLens is an **MCP server** that connects to your Spring Boot application and provides deep insights through:
+SpringLensMCP is an **MCP server** that connects to your Spring Boot application and provides deep insights through:
 
 - 🔍 **SQL Query Analysis**: Trace executed queries, detect N+1 patterns, explain query plans
 - 📊 **Performance Metrics**: Inspect memory, threads, garbage collection, request latencies
@@ -33,7 +33,7 @@ SpringLens is an **MCP server** that connects to your Spring Boot application an
                      │ JSON-RPC
                      ▼
 ┌─────────────────────────────────────────────────┐
-│   SpringLens MCP Server (STDIO)                  │
+│   SpringLensMCP MCP Server (STDIO)                  │
 │   • 15 Diagnostic Tools                          │
 │   • Multi-SGBD Support (PostgreSQL, MySQL, etc.) │
 │   • Security Hardened                            │
@@ -114,7 +114,7 @@ springlens/  (monorepo)
 ### Project Documentation
 - **[springlens/README.md](springlens/README.md)** — Complete MCP Server documentation (prerequisites, setup, tools, security)
 - **[springlens-sample/README.md](springlens-sample/README.md)** — Sample Spring Boot application (endpoints, setup, testing)
-- **[SAMPLE_INTEGRATION_SUMMARY.md](SAMPLE_INTEGRATION_SUMMARY.md)** — Integration guide between SpringLens and Sample App
+- **[SAMPLE_INTEGRATION_SUMMARY.md](SAMPLE_INTEGRATION_SUMMARY.md)** — Integration guide between SpringLensMCP and Sample App
 
 ### Architecture & Design
 - **[docs/ARCHITECTURE.md](springlens/docs/ARCHITECTURE.md)** — System design, components, data flow
@@ -620,10 +620,10 @@ java -jar target/springlens.jar
 If you use SpringLens in your research or project, please cite:
 
 ```bibtex
-@software{springlens2025,
+@software{springlens2027,
   title={SpringLens: MCP Server for Spring Boot Application Analysis},
   author={Your Name},
-  year={2025},
+  year={2027},
   url={https://github.com/yourusername/springlens}
 }
 ```
@@ -668,4 +668,4 @@ If you use SpringLens in your research or project, please cite:
 
 ---
 
-*Last Updated: 2025-01-01*
+*Last Updated: 2027-01-01*

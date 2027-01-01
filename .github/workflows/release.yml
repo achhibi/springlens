@@ -36,10 +36,10 @@ jobs:
         id: version
         run: echo "VERSION=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
 
-      - name: Build SpringLens MCP Server
+      - name: Build SpringLensMCP MCP Server
         run: cd springlens && mvn -q -DskipTests package
 
-      - name: Build SpringLens Sample Application
+      - name: Build SpringLensMCP Sample Application
         run: cd springlens-sample && mvn -q -DskipTests package
 
       - name: Generate Changelog

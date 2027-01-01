@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/springlens_sample
+    driver-class-name: org.postgresql.Driver
+    username: sample_app
+    password: sample_app
+  sql:
+    init:
+      mode: always
+  h2:
+    console:
+      enabled: false
