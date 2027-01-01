@@ -55,7 +55,7 @@ SpringLens is an **MCP server** that connects to your Spring Boot application an
 This is a **monorepo** containing two projects:
 
 ```
-opencode/
+springlens/
 ├── springlens/                      # MCP Server (core)
 │   ├── src/main/java/dev/springlens/
 │   │   ├── config/                  # Spring configuration
@@ -86,7 +86,11 @@ opencode/
 │   ├── target/springlens-sample.jar # Executable (56 MB)
 │   └── pom.xml
 │
+├── .github/workflows/
+│   └── ci.yml                       # GitHub Actions CI/CD Pipeline
 ├── README.md                        # This file
+├── LICENSE                          # MIT License
+├── CONTRIBUTING.md                  # Contributing guide
 ├── SAMPLE_INTEGRATION_SUMMARY.md    # Integration guide
 └── .gitignore
 ```
@@ -106,7 +110,7 @@ opencode/
 
 ```bash
 git clone https://github.com/yourusername/springlens.git
-cd opencode
+cd springlens
 ```
 
 ### 2. Build SpringLens MCP Server
