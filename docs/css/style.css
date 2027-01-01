@@ -431,38 +431,293 @@ a:hover {
    =================================== */
 
 .stats {
-    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
-    padding: 4rem 0;
+    background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
+    padding: 5rem 0;
     border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+}
+
+.stats::before {
+    content: '';
+    position: absolute;
+    top: -50%;
+    left: -10%;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(88, 166, 255, 0.05) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.stats::after {
+    content: '';
+    position: absolute;
+    bottom: -30%;
+    right: 0%;
+    width: 500px;
+    height: 500px;
+    background: radial-gradient(circle, rgba(88, 166, 255, 0.03) 0%, transparent 70%);
+    border-radius: 50%;
+    pointer-events: none;
 }
 
 .stats .container {
+    position: relative;
+    z-index: 1;
+}
+
+.stats-title {
+    font-size: 2.5rem;
+    text-align: center;
+    margin-bottom: 3rem;
+    color: var(--text-primary);
+    font-weight: 900;
+}
+
+.stats-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
     gap: 2rem;
 }
 
 .stat-card {
+    position: relative;
+    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 2.5rem;
     text-align: center;
-    padding: 2rem;
+    cursor: pointer;
+    transition: all 0.4s cubic-bezier(0.23, 1, 0.320, 1);
+    overflow: hidden;
+}
+
+.stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, var(--accent) 0%, transparent 100%);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.4s ease;
+}
+
+.stat-card:hover::before {
+    transform: scaleX(1);
+}
+
+.stat-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-10px);
+    box-shadow: 0 20px 50px rgba(88, 166, 255, 0.2);
+}
+
+.stat-card.primary {
+    border-top-color: #58a6ff;
+}
+
+.stat-card.primary:hover {
+    box-shadow: 0 20px 50px rgba(88, 166, 255, 0.3);
+}
+
+.stat-card.success {
+    border-top-color: #3fb950;
+}
+
+.stat-card.success:hover {
+    box-shadow: 0 20px 50px rgba(63, 185, 80, 0.3);
+}
+
+.stat-card.accent {
+    border-top-color: #ffd200;
+}
+
+.stat-card.accent:hover {
+    box-shadow: 0 20px 50px rgba(255, 210, 0, 0.3);
+}
+
+.stat-card.info {
+    border-top-color: #79c0ff;
+}
+
+.stat-card.info:hover {
+    box-shadow: 0 20px 50px rgba(121, 192, 255, 0.3);
+}
+
+.stat-card.warning {
+    border-top-color: #f85149;
+}
+
+.stat-card.warning:hover {
+    box-shadow: 0 20px 50px rgba(248, 81, 73, 0.3);
+}
+
+.stat-card.secondary {
+    border-top-color: #58a6ff;
+}
+
+.stat-card.secondary:hover {
+    box-shadow: 0 20px 50px rgba(88, 166, 255, 0.3);
+}
+
+.stat-icon {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+    transition: all 0.4s ease;
+}
+
+.stat-card.primary .stat-icon {
+    color: #58a6ff;
+}
+
+.stat-card.success .stat-icon {
+    color: #3fb950;
+}
+
+.stat-card.accent .stat-icon {
+    color: #ffd200;
+}
+
+.stat-card.info .stat-icon {
+    color: #79c0ff;
+}
+
+.stat-card.warning .stat-icon {
+    color: #f85149;
+}
+
+.stat-card.secondary .stat-icon {
+    color: #58a6ff;
+}
+
+.stat-card:hover .stat-icon {
+    transform: scale(1.2) rotate(5deg);
 }
 
 .stat-number {
-    font-size: 2.5rem;
+    font-size: 3.5rem;
     font-weight: 900;
-    color: var(--accent);
     margin-bottom: 0.5rem;
+    background: linear-gradient(135deg, var(--accent) 0%, #79c0ff 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    transition: all 0.4s ease;
+}
+
+.stat-card:hover .stat-number {
+    transform: scale(1.1);
 }
 
 .stat-label {
-    color: var(--text-secondary);
-    line-height: 1.6;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.75rem;
+    letter-spacing: 0.5px;
 }
 
-.stat-label small {
-    display: block;
-    font-size: 0.85rem;
+.stat-description {
     color: var(--text-secondary);
+    font-size: 0.95rem;
+    line-height: 1.6;
+    margin: 0;
+}
+
+/* Animations */
+@keyframes slideUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.stat-card {
+    animation: slideUp 0.6s ease forwards;
+}
+
+.stat-card:nth-child(1) { animation-delay: 0.1s; }
+.stat-card:nth-child(2) { animation-delay: 0.2s; }
+.stat-card:nth-child(3) { animation-delay: 0.3s; }
+.stat-card:nth-child(4) { animation-delay: 0.4s; }
+.stat-card:nth-child(5) { animation-delay: 0.5s; }
+.stat-card:nth-child(6) { animation-delay: 0.6s; }
+
+/* ===================================
+   RESPONSIVE - STATS
+   =================================== */
+
+@media (max-width: 768px) {
+    .stats {
+        padding: 3rem 0;
+    }
+
+    .stats-title {
+        font-size: 2rem;
+        margin-bottom: 2rem;
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 1.5rem;
+    }
+
+    .stat-card {
+        padding: 2rem;
+    }
+
+    .stat-number {
+        font-size: 2.5rem;
+    }
+
+    .stat-icon {
+        font-size: 2.5rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .stats {
+        padding: 2rem 0;
+    }
+
+    .stats-title {
+        font-size: 1.5rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .stats-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+
+    .stat-card {
+        padding: 1.5rem;
+    }
+
+    .stat-number {
+        font-size: 2rem;
+    }
+
+    .stat-icon {
+        font-size: 2rem;
+    }
+
+    .stat-label {
+        font-size: 1rem;
+    }
+
+    .stat-description {
+        font-size: 0.85rem;
+    }
 }
 
 /* ===================================
