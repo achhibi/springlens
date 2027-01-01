@@ -29,11 +29,15 @@
     <section class="hero">
         <div class="container">
             <div class="hero-content">
+                <div class="mcp-badge">
+                    <i class="fas fa-brain"></i> MCP Server for Claude
+                </div>
                 <h1>SpringLens</h1>
                 <p class="hero-subtitle">Deep Diagnostics for Spring Boot Applications</p>
                 <p class="hero-description">
-                    A production-ready MCP server that inspects your Spring Boot application via HTTP.
-                    Trace SQL queries, analyze logs, diagnose performance issues, and optimize your database—all with guaranteed read-only access.
+                    A production-ready <strong>Model Context Protocol (MCP) server</strong> that empowers Claude and AI assistants
+                    to inspect your Spring Boot application. Trace SQL queries, analyze logs, diagnose performance issues,
+                    and optimize your database—all in natural language with guaranteed read-only access.
                 </p>
                 <div class="hero-buttons">
                     <a href="https://github.com/achhibi/springlens" class="btn btn-primary">
@@ -59,6 +63,46 @@
                     <div class="stat">
                         <strong>100%</strong>
                         <span>Read-Only</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- MCP Section -->
+    <section class="mcp-section">
+        <div class="container">
+            <div class="mcp-content">
+                <div class="mcp-info">
+                    <h2>What is MCP?</h2>
+                    <p>
+                        <strong>Model Context Protocol (MCP)</strong> is a standard that allows AI assistants like Claude
+                        to interact with tools and data sources securely. SpringLens is a production-ready MCP server
+                        that integrates seamlessly with your favorite AI tools.
+                    </p>
+                    <p>
+                        Instead of manually analyzing your Spring Boot application, Claude can now use SpringLens
+                        to inspect your code, trace SQL queries, analyze logs, and suggest optimizations—all in natural language.
+                    </p>
+                </div>
+                <div class="mcp-clients">
+                    <h3>Supported MCP Clients</h3>
+                    <div class="clients-grid">
+                        <div class="client-card">
+                            <i class="fas fa-brain"></i>
+                            <h4>Claude Desktop</h4>
+                            <p>Native MCP support for Claude on desktop</p>
+                        </div>
+                        <div class="client-card">
+                            <i class="fas fa-code"></i>
+                            <h4>Cline (VSCode)</h4>
+                            <p>AI assistant for VS Code with MCP integration</p>
+                        </div>
+                        <div class="client-card">
+                            <i class="fas fa-server"></i>
+                            <h4>Any MCP Client</h4>
+                            <p>Works with any protocol-compliant client</p>
+                        </div>
                     </div>
                 </div>
             </div>
