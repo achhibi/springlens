@@ -1,0 +1,83 @@
+name: Publish to Maven Central
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Package version (e.g., 0.3.0, without v prefix)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ github.event.inputs.version }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: maven
+
+      - name: Set version in pom.xml
+        run: |
+          cd springlens
+          mvn versions:set -DnewVersion=${{ github.event.inputs.version }}
+          cd ../springlens-sample
+          mvn versions:set -DnewVersion=${{ github.event.inputs.version }}
+
+      - name: Import GPG key
+        run: |
+          mkdir -p ~/.gnupg
+          echo "${{ secrets.GPG_PRIVATE_KEY }}" | base64 -d > ~/.gnupg/private.key
+          gpg --import ~/.gnupg/private.key
+
+      - name: Publish SpringLens to Maven Central
+        run: |
+          cd springlens
+          mvn deploy -DskipTests \
+            -Dgpg.passphrase="${{ secrets.GPG_PASSPHRASE }}" \
+            -Dorg.slf4j.simpleLogger.defaultLogLevel=warn
+        env:
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+
+      - name: Publish SpringLens Sample to Maven Central
+        run: |
+          cd springlens-sample
+          mvn deploy -DskipTests \
+            -Dgpg.passphrase="${{ secrets.GPG_PASSPHRASE }}" \
+            -Dorg.slf4j.simpleLogger.defaultLogLevel=warn
+        env:
+          SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
+          SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
+
+      - name: Print Maven Central URLs
+        run: |
+          echo "========================================"
+          echo "✅ Packages Published to Maven Central!"
+          echo "========================================"
+          echo ""
+          echo "SpringLens MCP Server:"
+          echo "  https://mvnrepository.com/artifact/dev.springlens/springlens/${{ github.event.inputs.version }}"
+          echo ""
+          echo "SpringLens Sample:"
+          echo "  https://mvnrepository.com/artifact/dev.springlens/springlens-sample/${{ github.event.inputs.version }}"
+          echo ""
+          echo "Maven Dependency:"
+          echo "  <dependency>"
+          echo "    <groupId>dev.springlens</groupId>"
+          echo "    <artifactId>springlens</artifactId>"
+          echo "    <version>${{ github.event.inputs.version }}</version>"
+          echo "  </dependency>"
+          echo ""
+          echo "========================================"
