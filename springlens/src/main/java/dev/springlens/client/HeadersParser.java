@@ -14,31 +14,31 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Analyse et valide le paramètre {@code headersJson} des outils de trace.
+ * Parses and validates the {@code headersJson} parameter for trace tools.
  *
- * <p>Le JSON doit être un objet dont les valeurs sont des scalaires (chaîne, nombre ou booléen).
- * Les noms de headers doivent être des jetons HTTP valides, les doublons insensibles à la casse
- * sont refusés, les headers pilotés par le client HTTP ({@code Host}, {@code Content-Length},
- * {@code Transfer-Encoding}...) sont interdits, et les valeurs sont bornées en taille et
- * interdites de tout caractère de contrôle (CTL {@code < 0x20}, y compris HTAB, et DEL
- * {@code 0x7f}) pour empêcher l'injection d'en-têtes.</p>
+ * <p>The JSON must be an object with scalar values (string, number, or boolean).
+ * Header names must be valid HTTP tokens, case-insensitive duplicates are rejected,
+ * headers controlled by the HTTP client ({@code Host}, {@code Content-Length},
+ * {@code Transfer-Encoding}...) are forbidden, and values are size-bounded and
+ * forbidden to contain control characters (CTL {@code < 0x20}, including HTAB, and DEL
+ * {@code 0x7f}) to prevent header injection.</p>
  *
- * <p>Les valeurs de headers ne sont jamais journalisées ni renvoyées au client MCP.</p>
+ * <p>Header values are never logged nor returned to the MCP client.</p>
  */
 public final class HeadersParser {
 
-    /** Nombre maximal de headers acceptés dans un appel. */
+    /** Maximum number of headers accepted in a single call. */
     public static final int MAX_HEADERS = 50;
 
-    /** Longueur maximale d'une valeur de header. */
+    /** Maximum length of a header value. */
     public static final int MAX_HEADER_VALUE_LENGTH = 8 * 1024;
 
-    /** Longueur maximale du document {@code headersJson} avant analyse. */
+    /** Maximum length of the {@code headersJson} document before parsing. */
     public static final int MAX_HEADERS_JSON_LENGTH = 32 * 1024;
 
     private static final Pattern HEADER_NAME = Pattern.compile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$");
 
-    /** Headers dont la valeur est contrôlée par le client HTTP et ne peut pas être surchargée. */
+    /** Headers whose values are controlled by the HTTP client and cannot be overridden. */
     private static final Set<String> RESTRICTED_HEADERS = Set.of(
             "host", "connection", "content-length", "expect", "upgrade", "transfer-encoding", "proxy-connection");
 
@@ -46,13 +46,13 @@ public final class HeadersParser {
     }
 
     /**
-     * Analyse le JSON de headers et retourne une map ordonnée nom vers valeur.
+     * Parses the headers JSON and returns an ordered map of name to value.
      *
-     * @param headersJson objet JSON de headers, ou {@code null}/vide pour aucun header
-     * @param jsonMapper mapper Jackson utilisé pour lire le JSON
-     * @return map modifiable des headers validés (ordre d'entrée conservé, noms originaux)
-     * @throws SpringLensException codes {@link ErrorCodes#INVALID_HEADERS} ou
-     *         {@link ErrorCodes#TOO_MANY_HEADERS} si le JSON ou un header est invalide
+     * @param headersJson headers JSON object, or {@code null}/empty for no headers
+     * @param jsonMapper Jackson mapper used to read the JSON
+     * @return mutable map of validated headers (insertion order preserved, original names)
+     * @throws SpringLensException codes {@link ErrorCodes#INVALID_HEADERS} or
+     *         {@link ErrorCodes#TOO_MANY_HEADERS} if JSON or headers are invalid
      */
     public static Map<String, String> parse(String headersJson, JsonMapper jsonMapper) {
         if (headersJson == null || headersJson.isBlank()) {

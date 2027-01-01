@@ -48,13 +48,13 @@ public class TargetHttpClient {
     /** Nombre maximal de headers de requête. @see HeadersParser#MAX_HEADERS */
     public static final int MAX_HEADERS = HeadersParser.MAX_HEADERS;
 
-    /** Longueur maximale d'une valeur de header. @see HeadersParser#MAX_HEADER_VALUE_LENGTH */
+    /** Maximum length of a header value. @see HeadersParser#MAX_HEADER_VALUE_LENGTH */
     public static final int MAX_HEADER_VALUE_LENGTH = HeadersParser.MAX_HEADER_VALUE_LENGTH;
 
-    /** Longueur maximale du JSON de headers. @see HeadersParser#MAX_HEADERS_JSON_LENGTH */
+    /** Maximum length of headers JSON. @see HeadersParser#MAX_HEADERS_JSON_LENGTH */
     public static final int MAX_HEADERS_JSON_LENGTH = HeadersParser.MAX_HEADERS_JSON_LENGTH;
 
-    /** Longueur maximale de l'aperçu de réponse. @see ResponsePreviewReader#PREVIEW_MAX_CHARS */
+    /** Maximum length of response preview. @see ResponsePreviewReader#PREVIEW_MAX_CHARS */
     public static final int PREVIEW_MAX_CHARS = ResponsePreviewReader.PREVIEW_MAX_CHARS;
 
     private final RestClient restClient;
@@ -63,12 +63,12 @@ public class TargetHttpClient {
     private final JsonMapper jsonMapper;
 
     /**
-     * Crée le client HTTP cible.
+     * Creates the target HTTP client.
      *
-     * @param restClient {@code RestClient} configuré sans redirection et avec timeouts
-     * @param guard garde de périmètre local appliquée à chaque URL
-     * @param properties configuration SpringLens (URL de base de la cible)
-     * @param jsonMapper mapper utilisé pour analyser {@code headersJson}
+     * @param restClient {@code RestClient} configured without redirects and with timeouts
+     * @param guard local scope guard applied to every URL
+     * @param properties SpringLens configuration (target base URL)
+     * @param jsonMapper mapper used to parse {@code headersJson}
      */
     public TargetHttpClient(RestClient restClient, LocalhostGuard guard, SpringLensProperties properties,
             JsonMapper jsonMapper) {
@@ -79,15 +79,15 @@ public class TargetHttpClient {
     }
 
     /**
-     * Requête entièrement validée, prête à être exécutée.
+     * Fully validated request, ready to execute.
      *
-     * <p>{@link #toString()} n'expose jamais les valeurs de headers : les appelants ne doivent pas
-     * journaliser un {@code PreparedRequest} par un autre moyen.</p>
+     * <p>{@link #toString()} never exposes header values: callers must not log a
+     * {@code PreparedRequest} any other way.</p>
      *
-     * @param method méthode HTTP normalisée en majuscules
-     * @param uri URI finale validée (hôte local autorisé, pas de fragment)
-     * @param headers headers de requête validés (immuables)
-     * @param body corps de requête, ou {@code null} (autorisé uniquement avec {@code POST})
+     * @param method HTTP method normalized to uppercase
+     * @param uri final validated URI (localhost allowed, no fragment)
+     * @param headers validated request headers (immutable)
+     * @param body request body, or {@code null} (allowed only with {@code POST})
      */
     public record PreparedRequest(String method, URI uri, Map<String, String> headers, String body) {
         @Override
@@ -97,21 +97,21 @@ public class TargetHttpClient {
     }
 
     /**
-     * Valide la méthode, le chemin, les headers et le corps sans effectuer aucun appel réseau.
+     * Validates method, path, headers and body without making any network call.
      *
-     * <p>À utiliser pour échouer avant de prendre un verrou, de faire un snapshot de log ou de
-     * modifier un niveau de log.</p>
+     * <p>Use to fail before acquiring a lock, taking a log snapshot, or modifying a
+     * log level.</p>
      *
-     * @param method méthode HTTP ({@code GET}, {@code HEAD}, {@code OPTIONS} ou {@code POST})
-     * @param path chemin relatif commençant par un seul {@code /}, avec query string optionnelle
-     * @param headersJson objet JSON optionnel de headers
-     * @param body corps optionnel, uniquement avec {@code POST}
-     * @return la requête validée prête pour {@link #execute(PreparedRequest)}
+     * @param method HTTP method ({@code GET}, {@code HEAD}, {@code OPTIONS} or {@code POST})
+     * @param path relative path starting with single {@code /}, with optional query string
+     * @param headersJson optional headers JSON object
+     * @param body optional body, only with {@code POST}
+     * @return validated request ready for {@link #execute(PreparedRequest)}
      * @throws SpringLensException codes {@link ErrorCodes#INVALID_HTTP_METHOD},
      *         {@link ErrorCodes#METHOD_NOT_ALLOWED}, {@link ErrorCodes#INVALID_PATH},
      *         {@link ErrorCodes#INVALID_HEADERS}, {@link ErrorCodes#TOO_MANY_HEADERS},
      *         {@link ErrorCodes#BODY_NOT_ALLOWED}, {@link ErrorCodes#BODY_TOO_LARGE},
-     *         {@link ErrorCodes#INVALID_URL} ou {@link ErrorCodes#NON_LOCALHOST_BLOCKED}
+     *         {@link ErrorCodes#INVALID_URL} or {@link ErrorCodes#NON_LOCALHOST_BLOCKED}
      */
     public PreparedRequest prepare(String method, String path, String headersJson, String body) {
         String normalizedMethod = validateMethod(method);
@@ -121,7 +121,7 @@ public class TargetHttpClient {
 
         String base = properties.normalizedTargetBaseUrl();
         guard.validateHttpUri(base, "SPRINGLENS_TARGET_BASE_URL");
-        // Concaténation simple (jamais URI.resolve) : un chemin ne peut pas remplacer l'URL de base validée.
+        // Simple concatenation (never URI.resolve): a path cannot replace the validated base URL.
         URI finalUri = guard.validateHttpUri(base + path, "Request URL");
         return new PreparedRequest(normalizedMethod, finalUri, Map.copyOf(headers), effectiveBody);
     }
