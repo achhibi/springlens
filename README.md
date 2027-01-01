@@ -534,9 +534,7 @@ If you use SpringLens in your research or project, please cite:
 
 ---
 
-**Made with ❤️ by the SpringLens team**
-
-**Status**: ✅ Production-Ready | **Tests**: 415/415 passing | **License**: MIT
+**License**: MIT
 
 ---
 
