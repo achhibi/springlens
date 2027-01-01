@@ -18,17 +18,17 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Implémente l'outil {@code trace_endpoint_logs} : appelle un endpoint de l'application cible et
- * retourne les lignes de log émises pendant l'appel, filtrées par niveau minimal et/ou nom de
- * logger, sans modifier aucun niveau de log.
+ * Implements the {@code trace_endpoint_logs} tool: calls a target application endpoint and
+ * returns the log lines emitted during the call, filtered by minimum level and/or logger name,
+ * without modifying any log level.
  *
- * <p>Le déroulé est identique à {@code trace_endpoint_sql} : validation complète de la requête,
- * verrou exclusif {@link TraceCoordinator}, snapshot du fichier de log avant l'appel, appel HTTP,
- * attente de vidage puis lecture des seules lignes ajoutées (plafonnées par
- * {@link LogTailService#LOG_TRACE_MAX_LINES} et {@link LogTailService#LOG_TRACE_MAX_BYTES}). Les
- * lignes sont ensuite analysées par {@link LogLineParser}, filtrées sur leurs métadonnées
- * (niveau, logger), masquées par {@link SecretMasker} et tronquées avant retour. Un maximum de
- * {@value #MAX_ENTRIES} entrées est renvoyé.</p>
+ * <p>The sequence is identical to {@code trace_endpoint_sql}: complete request validation,
+ * exclusive lock {@link TraceCoordinator}, log file snapshot before the call, HTTP call,
+ * flush wait then reading only the added lines (capped by
+ * {@link LogTailService#LOG_TRACE_MAX_LINES} and {@link LogTailService#LOG_TRACE_MAX_BYTES}).
+ * Lines are then analyzed by {@link LogLineParser}, filtered on their metadata
+ * (level, logger), masked by {@link SecretMasker} and truncated before return.
+ * A maximum of {@value #MAX_ENTRIES} entries is returned.</p>
  */
 @Service
 public class EndpointLogTraceService {
@@ -48,13 +48,13 @@ public class EndpointLogTraceService {
     private final JsonMapper jsonMapper;
 
     /**
-     * Crée le service de trace des logs d'un endpoint.
+     * Creates the endpoint log trace service.
      *
-     * @param targetHttpClient client HTTP vers l'application cible
-     * @param logTailService lecture incrémentale du fichier de log
-     * @param logLineParser analyseur des lignes de log
-     * @param traceCoordinator verrou exclusif partagé avec les autres captures de log
-     * @param jsonMapper mapper Jackson utilisé pour construire la réponse
+     * @param targetHttpClient HTTP client to the target application
+     * @param logTailService incremental log file reading
+     * @param logLineParser log line analyzer
+     * @param traceCoordinator exclusive lock shared with other log captures
+     * @param jsonMapper Jackson mapper used to build the response
      */
     public EndpointLogTraceService(TargetHttpClient targetHttpClient, LogTailService logTailService,
             LogLineParser logLineParser, TraceCoordinator traceCoordinator, JsonMapper jsonMapper) {
@@ -69,19 +69,19 @@ public class EndpointLogTraceService {
     }
 
     /**
-     * Appelle un endpoint de la cible et retourne les entrées de log émises pendant l'appel.
+     * Calls a target endpoint and returns the log entries emitted during the call.
      *
-     * @param method méthode HTTP autorisée ({@code GET}, {@code HEAD}, {@code OPTIONS}, {@code POST})
-     * @param path chemin relatif commençant par {@code /}
-     * @param headersJson objet JSON optionnel de headers
-     * @param body corps optionnel (autorisé uniquement avec {@code POST})
-     * @param levelFilter niveau minimal ({@code TRACE}, {@code DEBUG}, {@code INFO}, {@code WARN},
-     *        {@code ERROR} ou {@code FATAL}), ou {@code null} pour tous les niveaux
-     * @param loggerFilter sous-chaîne insensible à la casse filtrant le nom du logger, ou {@code null}
-     * @param includeStackTrace {@code true} pour inclure les lignes de continuation (piles)
-     * @return la réponse JSON compacte de la trace de logs
-     * @throws SpringLensException si la requête, le niveau ou le filtre sont invalides, ou si le
-     *         snapshot du fichier de log échoue avant l'appel cible
+     * @param method allowed HTTP method ({@code GET}, {@code HEAD}, {@code OPTIONS}, {@code POST})
+     * @param path relative path starting with {@code /}
+     * @param headersJson optional JSON object of headers
+     * @param body optional body (allowed only with {@code POST})
+     * @param levelFilter minimum level ({@code TRACE}, {@code DEBUG}, {@code INFO}, {@code WARN},
+     *        {@code ERROR} or {@code FATAL}), or {@code null} for all levels
+     * @param loggerFilter case-insensitive substring filtering logger name, or {@code null}
+     * @param includeStackTrace {@code true} to include continuation lines (stack traces)
+     * @return the compact JSON response of the log trace
+     * @throws SpringLensException if the request, level or filter are invalid, or if the
+     *         log file snapshot fails before the target call
      */
     public ObjectNode trace(String method, String path, String headersJson, String body, String levelFilter,
             String loggerFilter, Boolean includeStackTrace) {
@@ -96,6 +96,7 @@ public class EndpointLogTraceService {
 
     private ObjectNode doTrace(TargetHttpClient.PreparedRequest request, String originalPath, String levelFilter,
             String loggerFilter, boolean includeStackTrace) {
+        // Validate all inputs before taking the lock or reading the log file.
         LogWindowCapture.Result capture = LogWindowCapture.capture(targetHttpClient, logTailService, request,
                 LogTailService.LOG_TRACE_MAX_LINES, LogTailService.LOG_TRACE_MAX_BYTES);
         HttpCallResult call = capture.call();
@@ -103,7 +104,7 @@ public class EndpointLogTraceService {
 
         List<LogEntry> entries = read == null ? List.of()
                 : logLineParser.parse(read.lines(), includeStackTrace);
-        int[] counts = new int[6]; // trace, debug, info, warn, error(+fatal), other
+        int[] counts = new int[6]; // trace, debug, info, warn, error (+fatal), other
         List<LogEntry> matched = new ArrayList<>();
         int minRank = levelFilter == null ? -1 : LogLineParser.severityRank(levelFilter);
         for (LogEntry entry : entries) {
@@ -200,7 +201,7 @@ public class EndpointLogTraceService {
     }
 
     private static boolean exceeds(String raw, int maxLength) {
-        // Le masquage peut raccourcir un secret : on mesure la longueur après masquage, avant troncature.
+        // Masking can shorten a secret: we measure the length after masking, before truncation.
         return SecretMasker.maskText(raw).length() > maxLength;
     }
 

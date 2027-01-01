@@ -14,23 +14,22 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Extrait les requêtes SQL des nouvelles lignes de log de l'application cible.
+ * Extracts SQL queries from new log lines of the target application.
  *
- * <p>Formats reconnus :</p>
+ * <p>Recognized formats:</p>
  * <ul>
- *   <li>Hibernate {@code org.hibernate.SQL} en DEBUG/TRACE, sur une ligne ou joliment formaté sur
- *       plusieurs lignes (les lignes de continuation n'ont pas d'en-tête de log), et préfixe
- *       historique {@code Hibernate:} ;</li>
- *   <li>Hibernate {@code org.hibernate.SQL_SLOW} ({@code Slow query took N milliseconds [sql]}) ;</li>
- *   <li>datasource-proxy / datasource-observability {@code Query:["..."]} (les lignes
- *       {@code Params:[...]} sont ignorées), avec ou sans horodatage en préfixe ;</li>
- *   <li>Spring {@code JdbcTemplate} : {@code Executing prepared SQL statement [sql]} et
+ *   <li>Hibernate {@code org.hibernate.SQL} at DEBUG/TRACE, on one line or prettily formatted over
+ *       multiple lines (continuation lines have no log header), and legacy prefix {@code Hibernate:};</li>
+ *   <li>Hibernate {@code org.hibernate.SQL_SLOW} ({@code Slow query took N milliseconds [sql]});</li>
+ *   <li>datasource-proxy / datasource-observability {@code Query:["..."]} ({@code Params:[...]} lines
+ *       are ignored), with or without timestamp prefix;</li>
+ *   <li>Spring {@code JdbcTemplate}: {@code Executing prepared SQL statement [sql]} and
  *       {@code Executing SQL statement [sql]}.</li>
  * </ul>
  *
- * <p>Le bruit — lignes de binding de paramètres {@code org.hibernate.orm.jdbc.bind},
- * {@code Params:}, {@code Name:}, {@code Time:} — est ignoré. Le SQL retourné est toujours
- * normalisé par {@link SqlNormalizer} : aucun littéral de valeur ne ressort.</p>
+ * <p>Noise — parameter binding lines {@code org.hibernate.orm.jdbc.bind},
+ * {@code Params:}, {@code Name:}, {@code Time:} — is ignored. The returned SQL is always
+ * normalized by {@link SqlNormalizer}: no value literals are exposed.</p>
  */
 @Component
 public class SqlLogParser {
@@ -55,9 +54,9 @@ public class SqlLogParser {
     private final JsonMapper jsonMapper;
 
     /**
-     * Crée le parseur de logs SQL.
+     * Creates the SQL log parser.
      *
-     * @param jsonMapper mapper Jackson pour décoder les tableaux JSON de datasource-proxy
+     * @param jsonMapper Jackson mapper for decoding datasource-proxy JSON arrays
      */
     public SqlLogParser(JsonMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
@@ -67,11 +66,11 @@ public class SqlLogParser {
     }
 
     /**
-     * Analyse les lignes fournies et retourne le SQL normalisé de chaque requête détectée, dans
-     * l'ordre du log et avec les doublons conservés (nécessaire au comptage N+1).
+     * Parses the provided lines and returns the normalized SQL of each detected query,
+     * in log order and with duplicates preserved (necessary for N+1 counting).
      *
-     * @param lines lignes de log (éventuellement {@code null})
-     * @return la liste des SQL normalisés, jamais {@code null}
+     * @param lines log lines (possibly {@code null})
+     * @return the list of normalized SQL, never {@code null}
      */
     public List<String> parse(List<String> lines) {
         if (lines == null || lines.isEmpty()) {
@@ -93,13 +92,13 @@ public class SqlLogParser {
 
             LogEvent event = parseEvent(line);
             if (event != null) {
-                // Tout nouvel événement de log termine une éventuelle requête Hibernate multi-lignes en cours.
+                // Any new log event terminates any ongoing multi-line Hibernate query.
                 hibernateBuffer = flush(hibernateBuffer, normalized);
                 hibernateBuffer = handleEvent(event, normalized, hibernateBuffer);
                 continue;
             }
 
-            // Ligne de continuation (sans horodatage ni en-tête de log).
+            // Continuation line (no timestamp or log header).
             String trimmed = line.trim();
             if (trimmed.startsWith(HIBERNATE_LEGACY)) {
                 hibernateBuffer = flush(hibernateBuffer, normalized);
@@ -139,12 +138,12 @@ public class SqlLogParser {
         String logger = event.logger() == null ? "" : event.logger();
         String loggerLower = logger.toLowerCase(Locale.ROOT);
 
-        // Logger des requêtes lentes Hibernate.
+        // Hibernate slow query logging.
         if (message.contains(SLOW_QUERY) || loggerLower.endsWith("sql_slow")) {
             emitSlowQuery(message, normalized);
             return buffer;
         }
-        // datasource-proxy : les lignes d'en-tête Name:/Time:/... sont ignorées, Query:["..."] est analysé.
+        // datasource-proxy: Name:/Time:/... header lines are ignored, Query:["..."] is parsed.
         if (message.contains(QUERY_MARKER)) {
             emitDataSourceProxyQueries(message, normalized);
             return buffer;
@@ -154,24 +153,24 @@ public class SqlLogParser {
             emitJdbcTemplate(message, normalized);
             return buffer;
         }
-        // Lignes historiques "Hibernate: ...", avec ou sans en-tête de log classique.
+        // Legacy "Hibernate: ..." lines, with or without classic log header.
         int legacyIndex = message.indexOf(HIBERNATE_LEGACY);
         if (legacyIndex >= 0 && legacyIndex <= 1) {
             return appendSql(buffer, message.substring(legacyIndex + HIBERNATE_LEGACY.length()).trim());
         }
-        // Logger SQL Hibernate (nom complet ou abrégé).
+        // Hibernate SQL logger (full or abbreviated name).
         if (isHibernateSqlLogger(logger)) {
             String sql = message.trim();
             if (sql.startsWith(":")) {
                 sql = sql.substring(1).trim();
             }
             if (sql.isEmpty()) {
-                // Le SQL joliment formaté peut commencer sur la ligne suivant l'en-tête du logger.
+                // Prettily formatted SQL may start on the line following the logger header.
                 return buffer == null ? new StringBuilder() : buffer;
             }
             return appendSql(buffer, sql);
         }
-        // Tout le reste (paramètres de binding, logs applicatifs, ...) est du bruit.
+        // Everything else (binding parameters, application logs, ...) is noise.
         return buffer;
     }
 
@@ -181,7 +180,7 @@ public class SqlLogParser {
             String level = matcher.group(2);
             String rest = matcher.group(3).trim();
             rest = PID_PREFIX.matcher(rest).replaceFirst("");
-            // Retire les préfixes de style Spring Boot [application] / [thread].
+            // Remove Spring Boot style prefixes [application] / [thread].
             while (rest.startsWith("[")) {
                 int close = rest.indexOf(']');
                 if (close < 0) {
@@ -289,7 +288,7 @@ public class SqlLogParser {
             }
         }
         catch (JacksonException ex) {
-            // Payload datasource-proxy mal formé : ignoré plutôt que d'émettre un SQL partiel.
+            // Malformed datasource-proxy payload: ignored rather than emitting partial SQL.
         }
     }
 

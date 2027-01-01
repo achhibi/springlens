@@ -10,12 +10,12 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Utilitaires de lecture défensive des réponses JSON d'Actuator.
+ * Defensive reading utilities for Actuator JSON responses.
  *
- * <p>Les payloads Actuator varient selon la version de Spring Boot et la configuration de
- * l'application cible : un champ attendu peut être absent, {@code null}, un objet, un tableau ou
- * un scalaire. Ces méthodes normalisent ces cas sans jamais lever d'exception : un nœud absent ou
- * du mauvais type est traité comme vide. Elles ne modifient jamais les nœuds reçus.</p>
+ * <p>Actuator payloads vary by Spring Boot version and target application configuration:
+ * an expected field may be absent, {@code null}, an object, an array, or a scalar.
+ * These methods normalize such cases without ever throwing an exception: a missing or
+ * wrongly-typed node is treated as empty. They never mutate the received nodes.</p>
  */
 public final class ActuatorPayload {
 
@@ -23,11 +23,11 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Retourne les propriétés d'un nœud objet, ou une collection vide si le nœud est absent ou
-     * n'est pas un objet.
+     * Returns the properties of an object node, or an empty collection if the node is absent or
+     * is not an object.
      *
-     * @param node nœud JSON éventuellement {@code null}
-     * @return les entrées clé/valeur du nœud, jamais {@code null}
+     * @param node JSON node, possibly {@code null}
+     * @return the key/value entries of the node, never {@code null}
      */
     public static Collection<Map.Entry<String, JsonNode>> objectEntries(JsonNode node) {
         if (node == null || !node.isObject()) {
@@ -37,11 +37,11 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Retourne les éléments d'un nœud tableau, ou une liste vide si le nœud est absent ou n'est
-     * pas un tableau.
+     * Returns the elements of an array node, or an empty list if the node is absent or
+     * is not an array.
      *
-     * @param node nœud JSON éventuellement {@code null}
-     * @return les éléments du tableau, jamais {@code null}
+     * @param node JSON node, possibly {@code null}
+     * @return the array elements, never {@code null}
      */
     public static List<JsonNode> arrayElements(JsonNode node) {
         if (node == null || !node.isArray()) {
@@ -53,12 +53,12 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Normalise une valeur « une ou plusieurs entrées » : un tableau est renvoyé tel quel, un
-     * objet ou un scalaire est enveloppé dans une liste à un élément, et une valeur absente ou
-     * {@code null} donne une liste vide.
+     * Normalizes a "one or more entries" value: an array is returned as-is, an
+     * object or scalar is wrapped in a single-element list, and a missing or
+     * {@code null} value yields an empty list.
      *
-     * @param node nœud JSON éventuellement {@code null}
-     * @return les entrées normalisées, jamais {@code null}
+     * @param node JSON node, possibly {@code null}
+     * @return the normalized entries, never {@code null}
      */
     public static List<JsonNode> asEntries(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) {
@@ -73,12 +73,12 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Convertit un nœud en liste de chaînes. Un tableau est converti élément par élément (les
-     * éléments {@code null} sont ignorés) ; un scalaire donne une liste à un élément ; une valeur
-     * absente ou non scalaire donne une liste vide.
+     * Converts a node to a list of strings. An array is converted element by element
+     * ({@code null} elements are ignored); a scalar yields a single-element list; a missing
+     * or non-scalar value yields an empty list.
      *
-     * @param node nœud JSON éventuellement {@code null}
-     * @return les chaînes extraites, jamais {@code null}
+     * @param node JSON node, possibly {@code null}
+     * @return the extracted strings, never {@code null}
      */
     public static List<String> stringList(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) {
@@ -99,12 +99,12 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Convertit un nœud en texte : une chaîne est renvoyée telle quelle, un nombre ou un booléen
-     * via {@link JsonNode#asString()}, un objet ou un tableau via sa représentation JSON. Un nœud
-     * absent, {@code null} ou manquant donne {@code null}.
+     * Converts a node to text: a string is returned as-is, a number or boolean via
+     * {@link JsonNode#asString()}, an object or array via its JSON representation.
+     * A missing, {@code null}, or null node yields {@code null}.
      *
-     * @param node nœud JSON éventuellement {@code null}
-     * @return le texte du nœud, ou {@code null}
+     * @param node JSON node, possibly {@code null}
+     * @return the text of the node, or {@code null}
      */
     public static String scalar(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) {
@@ -120,12 +120,12 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Teste si au moins une des valeurs contient le filtre, sans tenir compte de la casse.
-     * Un filtre {@code null} correspond à tout (aucun filtrage).
+     * Tests whether at least one of the values contains the filter, case-insensitively.
+     * A {@code null} filter matches everything (no filtering).
      *
-     * @param filter filtre déjà normalisé (ou {@code null})
-     * @param values valeurs à tester, {@code null} autorisées
-     * @return {@code true} si le filtre est {@code null} ou correspond à une valeur
+     * @param filter already normalized filter (or {@code null})
+     * @param values values to test, {@code null} allowed
+     * @return {@code true} if the filter is {@code null} or matches a value
      */
     public static boolean matches(String filter, String... values) {
         if (filter == null) {
@@ -141,11 +141,11 @@ public final class ActuatorPayload {
     }
 
     /**
-     * Ajoute le champ {@code filter} au résultat uniquement lorsque le filtre est présent, afin
-     * de ne pas exposer un champ {@code null} ou vide dans le JSON.
+     * Adds the {@code filter} field to the result only when the filter is present, to
+     * avoid exposing a {@code null} or empty field in the JSON.
      *
-     * @param node nœud résultat
-     * @param filter filtre normalisé, éventuellement {@code null}
+     * @param node result node
+     * @param filter normalized filter, possibly {@code null}
      */
     public static void putFilter(ObjectNode node, String filter) {
         if (filter != null) {

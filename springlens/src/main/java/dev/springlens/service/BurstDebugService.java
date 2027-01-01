@@ -39,10 +39,10 @@ public class BurstDebugService {
 
     private static final Logger log = LoggerFactory.getLogger(BurstDebugService.class);
 
-    /** Longueur maximale de chaque ligne de log retournée. */
+    /** Maximum length of each returned log line. */
     public static final int MAX_LINE_CHARS = 2_000;
 
-    /** Nombre maximal de tentatives de restauration du niveau de log. */
+    /** Maximum number of log level restoration attempts. */
     public static final int MAX_RESTORE_ATTEMPTS = 2;
 
     private static final int MAX_LOGGER_NAME_LENGTH = 255;
@@ -90,7 +90,7 @@ public class BurstDebugService {
     public ObjectNode debugBurst(String loggerName, String level, String method, String path, String headersJson) {
         String validLoggerName = validateLoggerName(loggerName);
         String requestedLevel = validateRequestedLevel(level);
-        // Valider l'appel cible avant de modifier le moindre niveau de logger.
+        // Validate the target call before modifying any logger level.
         TargetHttpClient.PreparedRequest request = targetHttpClient.prepare(method, path, headersJson, null);
 
         return traceCoordinator.runExclusive(() -> doBurst(validLoggerName, requestedLevel, request, path));
@@ -98,7 +98,7 @@ public class BurstDebugService {
 
     private ObjectNode doBurst(String loggerName, String requestedLevel, TargetHttpClient.PreparedRequest request,
             String originalPath) {
-        // GET initial : s'il échoue, aucune modification n'a eu lieu et l'outil renvoie une erreur.
+        // Initial GET: if it fails, no modification was made and the tool returns an error.
         LoggerLevels original = actuatorClient.getLoggerLevels(loggerName);
         String originalConfigured = normalizeLevel(original.configuredLevel());
         String originalEffective = normalizeLevel(original.effectiveLevel());
@@ -110,7 +110,7 @@ public class BurstDebugService {
         boolean restoreArmed = false;
 
         try {
-            // Armer la restauration AVANT le POST : même un POST interrompu peut avoir modifié l'état serveur.
+            // Arm restoration BEFORE the POST: even an interrupted POST may have changed the server state.
             restoreArmed = true;
             actuatorClient.setLoggerLevel(loggerName, requestedLevel);
 

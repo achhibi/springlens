@@ -7,44 +7,44 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Agrège des requêtes SQL normalisées et signale les motifs N+1 potentiels.
+ * Aggregates normalized SQL queries and reports potential N+1 patterns.
  *
- * <p>Une requête n'est signalée que lorsqu'elle a été exécutée strictement plus de
- * {@link #DEFAULT_THRESHOLD} fois ({@code count > 3}, soit 4 fois ou plus). Le compteur rapporté
- * est toujours le compteur exact.</p>
+ * <p>A query is only reported when it has been executed strictly more than
+ * {@link #DEFAULT_THRESHOLD} times ({@code count > 3}, i.e., 4 or more). The reported
+ * count is always the exact count.</p>
  */
 public final class NPlusOneDetector {
 
-    /** Seuil au-delà duquel une requête répétée déclenche une alerte N+1. */
+    /** Threshold above which a repeated query triggers an N+1 alert. */
     public static final int DEFAULT_THRESHOLD = 3;
 
     private NPlusOneDetector() {
     }
 
     /**
-     * Requête normalisée et son nombre d'exécutions.
+     * Normalized query and its execution count.
      *
-     * @param sql SQL normalisé (littéraux remplacés par {@code ?})
-     * @param count nombre exact d'exécutions
+     * @param sql normalized SQL (literals replaced with {@code ?})
+     * @param count exact execution count
      */
     public record QueryCount(String sql, int count) {
     }
 
     /**
-     * Alerte N+1 pour une requête exécutée plus de {@value #DEFAULT_THRESHOLD} fois.
+     * N+1 alert for a query executed more than {@value #DEFAULT_THRESHOLD} times.
      *
-     * @param sql SQL normalisé
-     * @param count nombre exact d'exécutions
+     * @param sql normalized SQL
+     * @param count exact execution count
      */
     public record Alert(String sql, int count) {
     }
 
     /**
-     * Compte les occurrences de chaque requête normalisée, triées par nombre décroissant puis par
-     * SQL croissant. Les valeurs nulles ou blanches sont ignorées.
+     * Counts occurrences of each normalized query, sorted by descending count then ascending
+     * SQL. Null or blank values are ignored.
      *
-     * @param normalizedQueries requêtes normalisées dans l'ordre d'exécution, éventuellement {@code null}
-     * @return la liste agrégée et immuable, jamais {@code null}
+     * @param normalizedQueries normalized queries in execution order, possibly {@code null}
+     * @return the aggregated immutable list, never {@code null}
      */
     public static List<QueryCount> aggregate(List<String> normalizedQueries) {
         if (normalizedQueries == null || normalizedQueries.isEmpty()) {
@@ -66,11 +66,11 @@ public final class NPlusOneDetector {
     }
 
     /**
-     * Retourne les alertes pour les requêtes agrégées dont le compteur dépasse strictement
-     * {@value #DEFAULT_THRESHOLD}. L'ordre d'entrée est conservé.
+     * Returns alerts for aggregated queries whose count strictly exceeds
+     * {@value #DEFAULT_THRESHOLD}. The input order is preserved.
      *
-     * @param counts requêtes agrégées, éventuellement {@code null}
-     * @return la liste d'alertes, jamais {@code null}
+     * @param counts aggregated queries, possibly {@code null}
+     * @return the alert list, never {@code null}
      */
     public static List<Alert> alerts(List<QueryCount> counts) {
         if (counts == null || counts.isEmpty()) {
@@ -86,10 +86,10 @@ public final class NPlusOneDetector {
     }
 
     /**
-     * Raccourci combinant {@link #aggregate(List)} et {@link #alerts(List)}.
+     * Shortcut combining {@link #aggregate(List)} and {@link #alerts(List)}.
      *
-     * @param normalizedQueries requêtes normalisées dans l'ordre d'exécution
-     * @return la liste d'alertes, jamais {@code null}
+     * @param normalizedQueries normalized queries in execution order
+     * @return the alert list, never {@code null}
      */
     public static List<Alert> alertsFromQueries(List<String> normalizedQueries) {
         return alerts(aggregate(normalizedQueries));

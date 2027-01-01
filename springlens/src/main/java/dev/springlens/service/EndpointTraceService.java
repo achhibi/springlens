@@ -17,26 +17,23 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Implémente l'outil {@code trace_endpoint_sql}.
+ * Implements the {@code trace_endpoint_sql} tool.
  *
- * <p>Déroulé d'une trace :</p>
+ * <p>Trace sequence:</p>
  * <ol>
- *   <li>validation complète de la requête HTTP ({@link TargetHttpClient#prepare}) avant tout effet
- *       de bord ;</li>
- *   <li>prise exclusive du verrou log/trace ({@link TraceCoordinator}) ;</li>
- *   <li>snapshot de la position courante du fichier de log <em>avant</em> l'appel ;</li>
- *   <li>appel HTTP vers la cible (les statuts 4xx/5xx sont des résultats normaux, une erreur de
- *       transport est exposée dans {@code httpError}) ;</li>
- *   <li>courte attente de vidage des appenders, lecture des seules lignes ajoutées depuis le
- *       snapshot (plafonnées par {@link LogTailService#TRACE_MAX_LINES} et
- *       {@link LogTailService#TRACE_MAX_BYTES}), extraction SQL, normalisation et détection
- *       N+1 ;</li>
- *   <li>assemblage de la réponse JSON compacte.</li>
+ *   <li>complete HTTP request validation ({@link TargetHttpClient#prepare}) before any side effect;</li>
+ *   <li>exclusive lock acquisition for log/trace ({@link TraceCoordinator});</li>
+ *   <li>log file position snapshot <em>before</em> the call;</li>
+ *   <li>HTTP call to the target (4xx/5xx statuses are normal results, transport errors are exposed in {@code httpError});</li>
+ *   <li>short flush wait for appenders, reading only lines added since the snapshot (capped by
+ *       {@link LogTailService#TRACE_MAX_LINES} and {@link LogTailService#TRACE_MAX_BYTES}),
+ *       SQL extraction, normalization and N+1 detection;</li>
+ *   <li>assembly of the compact JSON response.</li>
  * </ol>
  *
- * <p>Une erreur de lecture du fichier de log après l'appel n'échoue pas l'outil : elle est
- * journalisée en {@code WARN} et exposée dans {@code log.error}. Une erreur de snapshot, en
- * revanche, est propagée avant l'appel cible.</p>
+ * <p>A log file reading error after the call does not fail the tool: it is logged as
+ * {@code WARN} and exposed in {@code log.error}. A snapshot error, however, is propagated
+ * before the target call.</p>
  */
 @Service
 public class EndpointTraceService {
@@ -50,13 +47,13 @@ public class EndpointTraceService {
     private final JsonMapper jsonMapper;
 
     /**
-     * Crée le service de trace d'endpoint.
+     * Creates the endpoint trace service.
      *
-     * @param targetHttpClient client HTTP vers l'application cible
-     * @param logTailService lecture incrémentale du fichier de log
-     * @param sqlLogParser extraction et normalisation du SQL depuis les lignes de log
-     * @param traceCoordinator verrou exclusif partagé avec {@code debug_burst}
-     * @param jsonMapper mapper Jackson utilisé pour construire la réponse
+     * @param targetHttpClient HTTP client to the target application
+     * @param logTailService incremental log file reading
+     * @param sqlLogParser SQL extraction and normalization from log lines
+     * @param traceCoordinator exclusive lock shared with {@code debug_burst}
+     * @param jsonMapper Jackson mapper used to build the response
      */
     public EndpointTraceService(TargetHttpClient targetHttpClient, LogTailService logTailService,
             SqlLogParser sqlLogParser, TraceCoordinator traceCoordinator, JsonMapper jsonMapper) {
@@ -68,31 +65,30 @@ public class EndpointTraceService {
     }
 
     /**
-     * Appelle un endpoint de la cible et retourne le SQL journalisé pendant l'appel, avec les
-     * alertes N+1.
+     * Calls a target endpoint and returns the SQL logged during the call, with N+1 alerts.
      *
-     * @param method méthode HTTP autorisée ({@code GET}, {@code HEAD}, {@code OPTIONS}, {@code POST})
-     * @param path chemin relatif commençant par {@code /}
-     * @param headersJson objet JSON optionnel de headers
-     * @param body corps optionnel (autorisé uniquement avec {@code POST})
-     * @return la réponse JSON compacte de la trace
-     * @throws SpringLensException si la requête est invalide ou si le snapshot du fichier de log
-     *         échoue avant l'appel cible
+     * @param method allowed HTTP method ({@code GET}, {@code HEAD}, {@code OPTIONS}, {@code POST})
+     * @param path relative path starting with {@code /}
+     * @param headersJson optional JSON object of headers
+     * @param body optional body (allowed only with {@code POST})
+     * @return the compact JSON trace response
+     * @throws SpringLensException if the request is invalid or if the log file snapshot
+     *         fails before the target call
      */
     public ObjectNode trace(String method, String path, String headersJson, String body) {
-        // Valider la requête avant de prendre le verrou ou de toucher au log.
+        // Validate the request before taking the lock or touching the log.
         TargetHttpClient.PreparedRequest request = targetHttpClient.prepare(method, path, headersJson, body);
         return traceCoordinator.runExclusive(() -> doTrace(request, path));
     }
 
     private ObjectNode doTrace(TargetHttpClient.PreparedRequest request, String originalPath) {
-        // 1. Position de fin de fichier AVANT l'appel HTTP.
+        // 1. Log file end position BEFORE the HTTP call.
         LogTailService.LogSnapshot snapshot = logTailService.snapshot();
 
-        // 2. Appel de la cible. Les 4xx/5xx sont des résultats normaux ; les échecs transport vont dans httpError.
+        // 2. Call the target. 4xx/5xx are normal results; transport failures go in httpError.
         HttpCallResult call = targetHttpClient.execute(request);
 
-        // 3. Laisser les appenders asynchrones vider, puis lire uniquement ce qui a été ajouté depuis le snapshot.
+        // 3. Let async appenders flush, then read only what was added since the snapshot.
         logTailService.settle();
         LogTailService.ReadResult read = null;
         SpringLensException logError = null;

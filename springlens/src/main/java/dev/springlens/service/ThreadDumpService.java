@@ -23,14 +23,14 @@ import static dev.springlens.json.JsonNodes.putNumberIfPresent;
 import static dev.springlens.json.JsonNodes.nonBlankText;
 
 /**
- * Implémente l'outil {@code inspect_threads} : lit {@code /actuator/threaddump} et retourne des
- * compteurs par état, les cycles d'attente de verrous détectés et les threads filtrés avec leurs
- * verrous et le début de leur pile.
+ * Implements the {@code inspect_threads} tool: reads {@code /actuator/threaddump} and returns
+ * counters by state, detected lock wait cycles, and filtered threads with their
+ * locks and the start of their stack.
  *
- * <p>Les compteurs et les cycles de deadlock sont calculés sur <strong>tous</strong> les threads,
- * avant filtrage ou plafonnement, pour qu'un filtre ne masque jamais un blocage global. Les noms
- * de threads, verrous et frames sont masqués et tronqués ; le nombre de frames par thread est
- * borné par {@code maxStackFrames} (0 à {@value #MAX_STACK_FRAMES}).</p>
+ * <p>Counters and deadlock cycles are computed over <strong>all</strong> threads,
+ * before filtering or capping, so that a filter never masks global blocking. Thread names,
+ * locks and frames are masked and truncated; the number of frames per thread is
+ * bounded by {@code maxStackFrames} (0 to {@value #MAX_STACK_FRAMES}).</p>
  */
 @Service
 public class ThreadDumpService {
@@ -50,10 +50,10 @@ public class ThreadDumpService {
     private final JsonMapper jsonMapper;
 
     /**
-     * Crée le service d'inspection des threads.
+     * Creates the thread inspection service.
      *
-     * @param actuatorClient client des endpoints Actuator
-     * @param jsonMapper mapper Jackson utilisé pour construire la réponse
+     * @param actuatorClient Actuator endpoints client
+     * @param jsonMapper Jackson mapper used to build the response
      */
     public ThreadDumpService(ActuatorClient actuatorClient, JsonMapper jsonMapper) {
         this.actuatorClient = actuatorClient;
@@ -65,16 +65,16 @@ public class ThreadDumpService {
     }
 
     /**
-     * Inspecte le vidage de threads de l'application cible.
+     * Inspects the thread dump of the target application.
      *
-     * @param threadFilter filtre optionnel insensible à la casse sur le nom du thread
-     * @param onlyBlocked {@code true} pour ne retourner que les threads à l'état {@code BLOCKED}
-     * @param maxStackFrames nombre maximal de frames par thread (0 à 50, défaut 10)
-     * @return la réponse JSON compacte du vidage de threads
-     * @throws SpringLensException code {@link ErrorCodes#FILTER_TOO_LONG} ou
-     *         {@link ErrorCodes#INVALID_ARGUMENT} pour des paramètres invalides,
-     *         {@link ErrorCodes#ACTUATOR_INVALID_RESPONSE} si le payload n'a pas de tableau
-     *         {@code threads}, ou une erreur Actuator générique
+     * @param threadFilter optional case-insensitive filter on thread name
+     * @param onlyBlocked {@code true} to return only threads in {@code BLOCKED} state
+     * @param maxStackFrames maximum frames per thread (0 to 50, default 10)
+     * @return the compact JSON thread dump response
+     * @throws SpringLensException code {@link ErrorCodes#FILTER_TOO_LONG} or
+     *         {@link ErrorCodes#INVALID_ARGUMENT} for invalid parameters,
+     *         {@link ErrorCodes#ACTUATOR_INVALID_RESPONSE} if the payload has no
+     *         {@code threads} array, or a generic Actuator error
      */
     public ObjectNode inspect(String threadFilter, Boolean onlyBlocked, Integer maxStackFrames) {
         String filter = ToolArguments.optionalFilter(threadFilter, ToolArguments.MAX_FILTER_LENGTH);

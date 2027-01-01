@@ -6,22 +6,22 @@ import dev.springlens.ErrorCodes;
 import dev.springlens.SpringLensException;
 
 /**
- * Sections du contexte Spring inspectables par l'outil {@code inspect_spring_context}.
+ * Sections of the Spring context inspectable by the {@code inspect_spring_context} tool.
  *
- * <p>Chaque constante associe le nom public de la section (utilisé dans les paramètres de l'outil
- * et dans le chemin Actuator {@code /actuator/<id>}) à sa projection interne.</p>
+ * <p>Each constant associates the public name of the section (used in tool parameters
+ * and in the Actuator path {@code /actuator/<id>}) with its internal projection.</p>
  */
 public enum ContextSection {
 
-    /** Définitions de beans ({@code /actuator/beans}). */
+    /** Bean definitions ({@code /actuator/beans}). */
     BEANS("beans"),
-    /** Conditions d'auto-configuration positives et négatives ({@code /actuator/conditions}). */
+    /** Positive and negative auto-configuration conditions ({@code /actuator/conditions}). */
     CONDITIONS("conditions"),
-    /** Mappings HTTP exposés par l'application ({@code /actuator/mappings}). */
+    /** HTTP mappings exposed by the application ({@code /actuator/mappings}). */
     MAPPINGS("mappings"),
-    /** Sources de propriétés et profils actifs ({@code /actuator/env}). */
+    /** Property sources and active profiles ({@code /actuator/env}). */
     ENV("env"),
-    /** Migrations Flyway ({@code /actuator/flyway}). */
+    /** Flyway migrations ({@code /actuator/flyway}). */
     FLYWAY("flyway");
 
     private static final String HINT =
@@ -34,24 +34,23 @@ public enum ContextSection {
     }
 
     /**
-     * Identifiant minuscule de la section tel qu'exposé par l'outil MCP et utilisé dans l'URL
-     * Actuator.
+     * Lowercase section identifier as exposed by the MCP tool and used in the Actuator URL.
      *
-     * @return l'identifiant de section ({@code beans}, {@code conditions}, {@code mappings},
-     *         {@code env} ou {@code flyway})
+     * @return the section identifier ({@code beans}, {@code conditions}, {@code mappings},
+     *         {@code env} or {@code flyway})
      */
     public String id() {
         return id;
     }
 
     /**
-     * Analyse la section demandée par le client MCP. La comparaison ignore la casse et les
-     * espaces de début et de fin.
+     * Parses the section requested by the MCP client. The comparison is case-insensitive
+     * and ignores leading and trailing whitespace.
      *
-     * @param raw valeur brute fournie à l'outil, éventuellement {@code null}
-     * @return la section correspondante, jamais {@code null}
-     * @throws SpringLensException code {@link ErrorCodes#INVALID_SECTION} si la section est
-     *         absente ou inconnue
+     * @param raw raw value provided to the tool, possibly {@code null}
+     * @return the corresponding section, never {@code null}
+     * @throws SpringLensException code {@link ErrorCodes#INVALID_SECTION} if the section is
+     *         missing or unknown
      */
     public static ContextSection parse(String raw) {
         if (raw == null || raw.isBlank()) {

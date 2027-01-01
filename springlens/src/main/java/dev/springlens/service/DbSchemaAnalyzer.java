@@ -82,8 +82,8 @@ public final class DbSchemaAnalyzer {
             }
             String column = parseSimpleColumn(part);
             if (column == null) {
-                // Une expression interrompt le préfixe de colonnes clés : les colonnes suivantes ne
-                // peuvent pas être des colonnes clés de tête.
+                // An expression interrupts the prefix of key columns: the following columns
+                // cannot be leading key columns.
                 hasExpression = true;
                 break;
             }
@@ -133,7 +133,7 @@ public final class DbSchemaAnalyzer {
             if (inQuote) {
                 if (ch == '"') {
                     if (i + 1 < text.length() && text.charAt(i + 1) == '"') {
-                        i++; // guillemet échappé dans un identifiant quoté
+                        i++; // escaped double quote in a quoted identifier
                     }
                     else {
                         inQuote = false;
@@ -194,13 +194,13 @@ public final class DbSchemaAnalyzer {
     }
 
     /**
-     * Retourne le nom de colonne lorsque la partie clé est une référence de colonne simple avec
-     * les modificateurs optionnels {@code ASC}/{@code DESC}, {@code NULLS FIRST/LAST} et
-     * {@code COLLATE} ; retourne {@code null} pour une expression, une classe d'opérateur ou tout
-     * autre élément qui n'est pas une colonne simple.
+     * Returns the column name when the key part is a simple column reference with
+     * optional modifiers {@code ASC}/{@code DESC}, {@code NULLS FIRST/LAST} and
+     * {@code COLLATE}; returns {@code null} for an expression, operator class or any
+     * other element that is not a simple column.
      *
-     * @param part partie clé brute (entre virgules de premier niveau)
-     * @return le nom de colonne normalisé, ou {@code null}
+     * @param part raw key part (between top-level commas)
+     * @return the normalized column name, or {@code null}
      */
     static String parseSimpleColumn(String part) {
         String text = part.trim();
@@ -257,9 +257,9 @@ public final class DbSchemaAnalyzer {
         if (rest.contains("(")) {
             return null;
         }
-        // Retire les modificateurs autorisés qui ne changent pas l'ordre. Tout autre jeton restant
-        // (par exemple une classe d'opérateur comme varchar_pattern_ops) signifie que l'index peut
-        // ne pas couvrir les recherches d'égalité d'une FK.
+        // Remove allowed modifiers that do not affect ordering. Any other remaining token
+        // (such as an operator class like varchar_pattern_ops) means the index may not
+        // cover equality searches for a foreign key.
         rest = stripModifiers(rest);
         if (!rest.isEmpty()) {
             return null;

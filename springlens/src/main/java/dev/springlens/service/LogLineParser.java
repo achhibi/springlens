@@ -11,18 +11,17 @@ import org.springframework.stereotype.Component;
 import static dev.springlens.json.JsonNodes.stripAnsi;
 
 /**
- * Analyse les lignes de log de l'application cible en entrées structurées (horodatage, niveau,
- * logger, message) et regroupe les lignes de continuation (piles d'exception) avec l'entrée
- * précédente.
+ * Parses log lines from the target application into structured entries (timestamp, level,
+ * logger, message) and groups continuation lines (exception stacks) with the preceding entry.
  *
- * <p>Formats reconnus : le format par défaut de Spring Boot / Logback
- * ({@code 2026-01-15T10:20:30.123Z DEBUG 1234 --- [app] [thread] c.e.OrderService : message}), les
- * lignes commençant par le niveau ({@code DEBUG [thread] com.example.Service : message}) et les
- * lignes {@code NIVEAU logger - message}. Une ligne sans en-tête reconnaissable devient une entrée
- * de niveau {@code OTHER}. Les séquences ANSI sont retirées.</p>
+ * <p>Recognized formats: the default Spring Boot / Logback format
+ * ({@code 2026-01-15T10:20:30.123Z DEBUG 1234 --- [app] [thread] c.e.OrderService : message}),
+ * lines starting with level ({@code DEBUG [thread] com.example.Service : message}), and
+ * {@code LEVEL logger - message} lines. A line without a recognizable header becomes an
+ * entry of level {@code OTHER}. ANSI sequences are removed.</p>
  *
- * <p>Ce parseur ne masque rien : le masquage des secrets est appliqué par les services au moment
- * de projeter les entrées, avant troncature et avant retour au client MCP.</p>
+ * <p>This parser does not mask anything: secret masking is applied by services when
+ * projecting entries, before truncation and before return to the MCP client.</p>
  */
 @Component
 public class LogLineParser {
@@ -44,23 +43,23 @@ public class LogLineParser {
             "^[A-Za-z_$][\\w.$]*(?:Exception|Error|Throwable)(?::.*)?$");
 
     /**
-     * Crée un parseur de lignes de log sans état.
+     * Creates a stateless log line parser.
      */
     public LogLineParser() {
     }
 
     /**
-     * Entrée de log structurée.
+     * Structured log entry.
      *
-     * @param timestamp horodatage brut, ou {@code null} si absent
-     * @param level niveau normalisé en majuscules ({@code TRACE}, {@code DEBUG}, {@code INFO},
-     *        {@code WARN}, {@code ERROR}, {@code FATAL}) ou {@code OTHER}
-     * @param logger nom du logger, ou {@code null} si absent
-     * @param message message principal de l'entrée (première ligne)
-     * @param stackTrace lignes de continuation conservées (vide si {@code includeStackTrace=false})
-     * @param stackTraceTruncated {@code true} si la pile dépassait {@link #MAX_STACK_LINES}
-     * @param rootCause cause racine détectée ({@code Caused by:} le plus profond ou en-tête
-     *        d'exception), ou {@code null}
+     * @param timestamp raw timestamp, or {@code null} if absent
+     * @param level normalized uppercase level ({@code TRACE}, {@code DEBUG}, {@code INFO},
+     *        {@code WARN}, {@code ERROR}, {@code FATAL}) or {@code OTHER}
+     * @param logger logger name, or {@code null} if absent
+     * @param message main message of the entry (first line)
+     * @param stackTrace continuation lines retained (empty if {@code includeStackTrace=false})
+     * @param stackTraceTruncated {@code true} if the stack exceeded {@link #MAX_STACK_LINES}
+     * @param rootCause detected root cause (deepest {@code Caused by:} or exception header),
+     *        or {@code null}
      */
     public record LogEntry(String timestamp, String level, String logger, String message,
             List<String> stackTrace, boolean stackTraceTruncated, String rootCause) {
@@ -107,11 +106,11 @@ public class LogLineParser {
     }
 
     /**
-     * Analyse les lignes fournies.
+     * Parses the provided lines.
      *
-     * @param lines lignes de log, éventuellement {@code null}
-     * @param includeStackTrace {@code true} pour conserver les lignes de continuation (piles)
-     * @return les entrées dans l'ordre du fichier, jamais {@code null}
+     * @param lines log lines, possibly {@code null}
+     * @param includeStackTrace {@code true} to retain continuation lines (stacks)
+     * @return the entries in file order, never {@code null}
      */
     public List<LogEntry> parse(List<String> lines, boolean includeStackTrace) {
         if (lines == null || lines.isEmpty()) {
@@ -147,7 +146,7 @@ public class LogLineParser {
             if (current != null) {
                 entries.add(current.build());
             }
-            // Ligne sans en-tête reconnaissable : entrée autonome de niveau OTHER.
+            // Line without recognizable header: standalone OTHER level entry.
             current = new Builder(null, "OTHER", null, line, false);
         }
         if (current != null) {
@@ -203,10 +202,10 @@ public class LogLineParser {
     }
 
     /**
-     * Normalise un niveau de log en majuscules.
+     * Normalizes a log level to uppercase.
      *
-     * @param level niveau brut, éventuellement {@code null}
-     * @return le niveau en majuscules, ou {@code OTHER} si absent
+     * @param level raw level, possibly {@code null}
+     * @return the level in uppercase, or {@code OTHER} if missing
      */
     public static String normalizeLevel(String level) {
         if (level == null || level.isBlank()) {
@@ -216,11 +215,11 @@ public class LogLineParser {
     }
 
     /**
-     * Retourne un rang de gravité pour un niveau : {@code TRACE=0}, {@code DEBUG=1},
+     * Returns a severity rank for a level: {@code TRACE=0}, {@code DEBUG=1},
      * {@code INFO=2}, {@code WARN=3}, {@code ERROR=4}, {@code FATAL=4}, {@code OTHER=-1}.
      *
-     * @param level niveau brut
-     * @return le rang de gravité
+     * @param level raw level
+     * @return the severity rank
      */
     public static int severityRank(String level) {
         return switch (normalizeLevel(level)) {
