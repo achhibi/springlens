@@ -23,6 +23,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import dev.springlens.SpringLensException;
 import dev.springlens.config.SpringLensProperties;
+import dev.springlens.oauth2.AccessTokenProvider;
 import dev.springlens.security.LocalhostGuard;
 import dev.springlens.security.SecretMasker;
 import dev.springlens.client.TargetHttpClient.PreparedRequest;
@@ -37,7 +38,7 @@ class TargetHttpClientTest {
     private final AtomicInteger ordersHits = new AtomicInteger();
 
     private record CapturedRequest(String method, String path, String body, String contentType, String traceHeader,
-            String accept) {
+            String accept, String authorization) {
     }
 
     @BeforeEach
@@ -56,6 +57,10 @@ class TargetHttpClientTest {
     }
 
     private static TargetHttpClient newClient(SpringLensProperties props) {
+        return newClient(props, null);
+    }
+
+    private static TargetHttpClient newClient(SpringLensProperties props, AccessTokenProvider tokenProvider) {
         java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
@@ -67,7 +72,8 @@ class TargetHttpClientTest {
         org.springframework.web.client.RestClient restClient = org.springframework.web.client.RestClient.builder()
                 .requestFactory(factory)
                 .build();
-        return new TargetHttpClient(restClient, new LocalhostGuard(), props, JsonMapper.builder().build());
+        return new TargetHttpClient(restClient, new LocalhostGuard(), props, JsonMapper.builder().build(),
+                tokenProvider);
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -81,7 +87,8 @@ class TargetHttpClientTest {
                 body,
                 exchange.getRequestHeaders().getFirst("Content-Type"),
                 exchange.getRequestHeaders().getFirst("X-Trace-Id"),
-                exchange.getRequestHeaders().getFirst("Accept")));
+                exchange.getRequestHeaders().getFirst("Accept"),
+                exchange.getRequestHeaders().getFirst("Authorization")));
         switch (path) {
             case "/api/orders" -> {
                 ordersHits.incrementAndGet();
@@ -269,6 +276,106 @@ class TargetHttpClientTest {
         assertThat(result.transportFailed()).isTrue();
         assertThat(result.transportError()).isNotBlank();
         assertThat(result.responsePreview()).isNull();
+    }
+
+    // ------------------------------------------------------------------ oauth2
+
+    @Test
+    void injectsOAuth2BearerTokenWhenEnabled() {
+        properties.getOauth2().setEnabled(true);
+        AtomicInteger calls = new AtomicInteger();
+        TargetHttpClient oauthClient = newClient(properties, () -> {
+            calls.incrementAndGet();
+            return "access-token-value";
+        });
+
+        HttpCallResult result = oauthClient.call("GET", "/api/orders", null, null);
+
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(lastRequest.get().authorization()).isEqualTo("Bearer access-token-value");
+        assertThat(calls).hasValue(1);
+        assertThat(oauthClient.prepare("GET", "/api/orders", null, null).toString())
+                .doesNotContain("access-token-value");
+    }
+
+    @Test
+    void prepareAuthorizationAcquiresTokenBeforeAnyNetworkCall() {
+        properties.getOauth2().setEnabled(true);
+        AtomicInteger calls = new AtomicInteger();
+        TargetHttpClient oauthClient = newClient(properties, () -> {
+            calls.incrementAndGet();
+            return "warm-token";
+        });
+
+        PreparedRequest request = oauthClient.prepare("GET", "/api/orders", null, null);
+        oauthClient.prepareAuthorization(request);
+
+        assertThat(calls).hasValue(1);
+        assertThat(ordersHits.get()).isZero();
+    }
+
+    @Test
+    void executeReusesPreflightTokenEvenAfterRefreshThresholdCrosses() {
+        properties.getOauth2().setEnabled(true);
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<String> token = new AtomicReference<>("preflight-token");
+        TargetHttpClient oauthClient = newClient(properties, () -> {
+            calls.incrementAndGet();
+            return token.get();
+        });
+
+        PreparedRequest request = oauthClient.prepare("GET", "/api/orders", null, null);
+        oauthClient.prepareAuthorization(request);
+        // The cached token now crosses its refresh threshold; execution must not refresh it.
+        token.set("refreshed-token");
+        HttpCallResult result = oauthClient.execute(request);
+
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(lastRequest.get().authorization()).isEqualTo("Bearer preflight-token");
+        assertThat(calls).hasValue(1);
+        assertThat(request.toString()).doesNotContain("preflight-token");
+    }
+
+    @Test
+    void explicitAuthorizationHeaderTakesPrecedenceOverOAuth2() {
+        properties.getOauth2().setEnabled(true);
+        AtomicInteger calls = new AtomicInteger();
+        TargetHttpClient oauthClient = newClient(properties, () -> {
+            calls.incrementAndGet();
+            return "automatic-token";
+        });
+
+        HttpCallResult result = oauthClient.call("GET", "/api/orders",
+                "{\"authorization\":\"Bearer manual-token\"}", null);
+
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(lastRequest.get().authorization()).isEqualTo("Bearer manual-token");
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    void disabledOAuth2NeverCallsProvider() {
+        AtomicInteger calls = new AtomicInteger();
+        TargetHttpClient oauthClient = newClient(properties, () -> {
+            calls.incrementAndGet();
+            return "unused-token";
+        });
+
+        oauthClient.call("GET", "/api/orders", null, null);
+
+        assertThat(lastRequest.get().authorization()).isNull();
+        assertThat(calls).hasValue(0);
+    }
+
+    @Test
+    void rejectsEmptyOrUnsafeOAuth2AccessToken() {
+        properties.getOauth2().setEnabled(true);
+        TargetHttpClient empty = newClient(properties, () -> " ");
+        assertCode("OAUTH2_TOKEN_ERROR", () -> empty.call("GET", "/api/orders", null, null));
+
+        TargetHttpClient control = newClient(properties, () -> "bad\r\nX-Injected: 1");
+        assertCode("OAUTH2_TOKEN_ERROR", () -> control.call("GET", "/api/orders", null, null));
+        assertThat(ordersHits.get()).isZero();
     }
 
     // -------------------------------------------------------------- validation

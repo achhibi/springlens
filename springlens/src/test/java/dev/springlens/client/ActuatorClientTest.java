@@ -9,6 +9,7 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +21,7 @@ import com.sun.net.httpserver.HttpServer;
 
 import dev.springlens.SpringLensException;
 import dev.springlens.config.SpringLensProperties;
+import dev.springlens.oauth2.AccessTokenProvider;
 import dev.springlens.security.LocalhostGuard;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -32,6 +34,7 @@ class ActuatorClientTest {
     private final AtomicReference<String> lastPath = new AtomicReference<>();
     private final AtomicReference<String> lastBody = new AtomicReference<>();
     private final AtomicReference<String> lastContentType = new AtomicReference<>();
+    private final AtomicReference<String> lastAuthorization = new AtomicReference<>();
 
     @BeforeEach
     void setUp() throws IOException {
@@ -47,8 +50,15 @@ class ActuatorClientTest {
     }
 
     private static ActuatorClient newClient(String actuatorBaseUrl) {
+        return buildClient(actuatorBaseUrl, false, null);
+    }
+
+    private static ActuatorClient buildClient(String actuatorBaseUrl, boolean applyToActuator,
+            AccessTokenProvider tokenProvider) {
         SpringLensProperties properties = new SpringLensProperties();
         properties.setActuatorBaseUrl(actuatorBaseUrl);
+        properties.getOauth2().setEnabled(applyToActuator || tokenProvider != null);
+        properties.getOauth2().setApplyToActuator(applyToActuator);
         java.net.http.HttpClient httpClient = java.net.http.HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(2))
                 .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
@@ -60,7 +70,8 @@ class ActuatorClientTest {
         org.springframework.web.client.RestClient restClient = org.springframework.web.client.RestClient.builder()
                 .requestFactory(factory)
                 .build();
-        return new ActuatorClient(restClient, new LocalhostGuard(), properties, JsonMapper.builder().build());
+        return new ActuatorClient(restClient, new LocalhostGuard(), properties, JsonMapper.builder().build(),
+                tokenProvider);
     }
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -70,6 +81,7 @@ class ActuatorClientTest {
         lastPath.set(path);
         lastBody.set(body);
         lastContentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+        lastAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
         if (path.equals("/actuator/beans")) {
             respond(exchange, 200, "application/json", "{\"contexts\":{\"app\":{\"beans\":{}}}}");
         }
@@ -182,6 +194,86 @@ class ActuatorClientTest {
         SpringLensException unauthorized = catchThrowableOfType(
                 () -> client.getJson("/unauthorized"), SpringLensException.class);
         assertThat(unauthorized.getCode()).isEqualTo("ACTUATOR_ACCESS_DENIED");
+    }
+
+    @Test
+    void sendsOAuth2BearerTokenToActuatorOnlyWhenEnabled() {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/actuator/";
+        AtomicInteger calls = new AtomicInteger();
+        AccessTokenProvider provider = () -> {
+            calls.incrementAndGet();
+            return "actuator-token";
+        };
+
+        ActuatorClient withToken = buildClient(url, true, provider);
+        withToken.getJson("/beans");
+        assertThat(lastAuthorization.get()).isEqualTo("Bearer actuator-token");
+        assertThat(calls).hasValue(1);
+
+        ActuatorClient withoutToken = buildClient(url, false, provider);
+        withoutToken.getJson("/beans");
+        assertThat(lastAuthorization.get()).isNull();
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void prepareAuthorizationAcquiresTokenWithoutActuatorRequest() {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/actuator/";
+        AtomicInteger calls = new AtomicInteger();
+        ActuatorClient withToken = buildClient(url, true, () -> {
+            calls.incrementAndGet();
+            return "actuator-token";
+        });
+        lastPath.set(null);
+
+        withToken.prepareAuthorization();
+
+        assertThat(calls).hasValue(1);
+        assertThat(lastPath.get()).isNull();
+
+        ActuatorClient disabled = buildClient(url, false, () -> {
+            calls.incrementAndGet();
+            return "unused-token";
+        });
+        disabled.prepareAuthorization();
+        assertThat(calls).hasValue(1);
+    }
+
+    @Test
+    void sendReusesPreparedTokenUntilCleared() {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/actuator/";
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<String> token = new AtomicReference<>("prepared-token");
+        ActuatorClient withToken = buildClient(url, true, () -> {
+            calls.incrementAndGet();
+            return token.get();
+        });
+
+        withToken.prepareAuthorization();
+        // The cached token now crosses its refresh threshold; Actuator calls must reuse it.
+        token.set("refreshed-token");
+        withToken.getLoggerLevels("com.example.OrderService");
+        withToken.setLoggerLevel("com.example.OrderService", "DEBUG");
+
+        assertThat(lastAuthorization.get()).isEqualTo("Bearer prepared-token");
+        assertThat(calls).hasValue(1);
+
+        withToken.clearPreparedAuthorization();
+        withToken.getJson("/beans");
+        assertThat(lastAuthorization.get()).isEqualTo("Bearer refreshed-token");
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
+    void reportsOAuth2HintWhenActuatorRejectsBearerToken() {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/actuator/";
+        ActuatorClient withToken = buildClient(url, true, () -> "rejected-token");
+
+        SpringLensException ex = catchThrowableOfType(() -> withToken.getJson("/denied"), SpringLensException.class);
+
+        assertThat(ex.getCode()).isEqualTo("ACTUATOR_ACCESS_DENIED");
+        assertThat(ex.getHint()).contains("OAuth2 access token");
+        assertThat(ex.getMessage()).doesNotContain("rejected-token");
     }
 
     @Test

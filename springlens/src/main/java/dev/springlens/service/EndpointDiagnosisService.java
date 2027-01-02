@@ -92,6 +92,8 @@ public class EndpointDiagnosisService {
         TargetHttpClient.PreparedRequest request = targetHttpClient.prepare(method, path, headersJson, body);
         boolean withSql = ToolArguments.defaultBoolean(includeSql, true);
         boolean withLogs = ToolArguments.defaultBoolean(includeLogs, true);
+        // Complete any OAuth2 browser login before taking the lock or snapshotting the log.
+        targetHttpClient.prepareAuthorization(request);
         return traceCoordinator.runExclusive(
                 () -> doDiagnose(request, path, withSql, withLogs));
     }

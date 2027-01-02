@@ -1,9 +1,10 @@
 # SpringLens Security
 
 SpringLens is a **local** diagnostic tool for a developer inspecting their own Spring Boot application and development
-PostgreSQL database. Its attack surface is deliberately reduced: no listen port, no authentication, no database writes,
-limited network scope to the local machine and systematic secret masking. This document describes the threat model,
-the guards, their implementation and their limits.
+PostgreSQL database. Its attack surface is deliberately reduced: no listen port (except a temporary ephemeral loopback
+OAuth2 callback listener when the optional browser login runs), no authentication of the MCP transport itself, no
+database writes, limited network scope to the local machine and systematic secret masking. This document describes the
+threat model, the guards, their implementation and their limits.
 
 ## 1. Threat Model
 
@@ -11,8 +12,10 @@ the guards, their implementation and their limits.
 
 - **Target PostgreSQL database**: no writes, no DDL, no durable row locks.
 - **Target application**: no state modifications outside logger level, always restored.
-- **Secrets** (passwords, tokens, cookies, keys, credentials) present in `/actuator/env`, headers, HTTP responses,
-  logs or error messages.
+- **Secrets** (passwords, OAuth2 access/refresh tokens, client secrets, cookies, keys, credentials) present in
+  `/actuator/env`, headers, HTTP responses, logs or error messages.
+- **OAuth2 material**: authorization codes, PKCE `code_verifier`, `state`, access/refresh tokens and optional client
+  secret must never leak to the model, tool outputs or `stdout`.
 - **MCP stream integrity**: `stdout` must remain exclusively JSON-RPC.
 - **Host machine**: SpringLens must not become a proxy to arbitrary hosts (SSRF) nor execute model-provided SQL outside a
   read-only `SELECT`.
@@ -23,7 +26,9 @@ the guards, their implementation and their limits.
 |---|---|
 | Model or MCP client provides malicious URL/SQL query | Strict validation (`LocalhostGuard`, `ReadOnlySqlValidator`, `HeadersParser`, `TargetHttpClient.prepare`). |
 | Compromised or misconfigured target application redirects SpringLens to another host | Redirects never followed (`Redirect.NEVER`), URL re-validated on every call, simple concatenation without `URI.resolve`, forbidden JDBC host parameters. |
-| A secret leaks in a tool response | `SecretMasker` applied before filtering/projection (Actuator, previews, logs, errors), headers never returned. |
+| A secret leaks in a tool response | `SecretMasker` applied before filtering/projection (Actuator, previews, logs, errors), headers never returned. OAuth2 tokens/client secrets are never placed in tool arguments, outputs or errors. |
+| OAuth2 token exfiltration or CSRF on the local callback | PKCE S256, random `state` checked in constant time, callback bound to `127.0.0.1` on an explicit port, redirects never followed, authorization/token endpoints revalidated by `LocalhostGuard`, HTTPS required for every remote endpoint. |
+| OAuth2 token leaked through logs or errors | Tokens and client secrets never logged; token endpoint errors expose only HTTP status and a sanitized OAuth2 `error` code (never `error_description` or raw body). |
 | A `SELECT` triggers a write via a PostgreSQL function | Dangerous function list + `readOnly=true` transaction + systematic `rollback()`. |
 | A temporary logger level remains modified after a failure | Armed restoration before the `POST` and executed in `finally`, verified by `GET` with retry. |
 | Application logs corrupt the MCP protocol | Single `STDERR` appender, Spring banner and ANSI colors disabled, no direct `System.out` writes. |
@@ -31,10 +36,15 @@ the guards, their implementation and their limits.
 
 ### Out of Scope
 
-- SpringLens **does not handle authentication**: it does not bypass Spring Security. A protected endpoint returns
-  `ACTUATOR_ACCESS_DENIED`; the user must authorize local access or place a proxy in front of the target.
+- SpringLens **does not protect the MCP STDIO transport itself** and does not bypass Spring Security. Optional OAuth2
+  only lets SpringLens act as an OAuth2 client and forward a user-authorized bearer token to target calls (and to
+  Actuator only when explicitly enabled). A protected Actuator endpoint still returns `ACTUATOR_ACCESS_DENIED` by
+  default; the user must authorize local access, enable OAuth2 for Actuator when it accepts the token, or place a proxy
+  in front of the target.
+- SpringLens does not validate JWT signatures or scopes locally; the target application remains responsible for token
+  validation (issuer, audience, scopes, expiry).
 - SpringLens does not protect against a malicious local user who already controls the process environment variables
-  or the target application's log file.
+  (including the OAuth2 client secret), can read process memory, or can modify the target application's log file.
 - SpringLens does not guarantee isolation w.r.t. concurrent traffic on the target application (the log file is shared);
   it only serializes its own `trace_endpoint_sql`, `debug_burst`, `trace_endpoint_logs` and `diagnose_endpoint` operations.
 - `SPRINGLENS_ALLOW_NON_LOCALHOST=true` voluntarily disables the host guard: this choice is explicit and assumed.
@@ -61,6 +71,12 @@ the guards, their implementation and their limits.
 - The JDK HTTP client is configured with `HttpClient.Redirect.NEVER`; `RestClient` uses `JdkClientHttpRequestFactory`
   with 3 s (connection) / 30 s (read) timeouts, in HTTP/1.1. Final URLs are constructed by simple concatenation of the
   validated base and validated path (never `URI.resolve`), then re-validated by `LocalhostGuard`.
+- OAuth2 authorization and token endpoints are validated at startup (`OAuth2Support.validateConfiguration`) and
+  re-validated before every browser flow and token request. Plaintext `http://` is accepted only for loopback hosts
+  (`localhost`, `127.0.0.1`); every remote OAuth2 endpoint must use `https://`, even when
+  `SPRINGLENS_ALLOW_NON_LOCALHOST=true` (otherwise `OAUTH2_CONFIGURATION_ERROR`). The redirect URI must be
+  `http://127.0.0.1:<explicit port>/<path>` with no credentials, query string or fragment; the callback `HttpServer`
+  binds only `127.0.0.1`.
 
 ### 2.2 Secret Masking (`***MASKED***`)
 
@@ -103,7 +119,7 @@ the guards, their implementation and their limits.
     placeholders; no literal value survives after normalization.
   - `ActuatorClient` / `ReadOnlyJdbcExecutor`: masked and truncated error extracts (300/500 characters).
 - **Request and response headers are never returned to the MCP client or logged**. `HeadersParser` never includes a header
-  value in its error messages, and `TargetHttpClient.PreparedRequest.toString()` displays only the number of headers.
+  value in its error messages, and `TargetHttpClient.PreparedRequest.toString()` displays only the method, URI and number of headers (never header values or the pre-acquired bearer token).
 - `SecretMasker` never modifies its inputs (deep copies for JSON trees).
 
 ### 2.3 Strictly Read-Only SQL
@@ -177,6 +193,46 @@ new connection (DriverManager, no pool)
   `trace_endpoint_logs` and `diagnose_endpoint` so that log file reading windows and a temporary logger level modification
   are not disturbed by another SpringLens operation.
 
+### 2.5 Optional OAuth2 Client (Authorization Code + PKCE)
+
+**Implementation**: `OAuth2Support`, `OAuth2TokenService`, `AccessTokenProvider`, `DesktopBrowserLauncher`,
+`TargetHttpClient`, `ActuatorClient`, `StartupSecurityValidator`.
+
+- **Disabled by default**: `springlens.oauth2.enabled=false`. When disabled, no listener, no browser and no token
+  provider call occur; target and Actuator requests are unauthenticated unless an explicit `Authorization` header is
+  supplied in `headersJson`.
+- **Flow**: Authorization Code + PKCE (S256 only) with a random 256-bit `code_verifier` and a random `state`. The flow
+  is lazy (first protected target call), never runs at startup, and uses the shared no-redirect `RestClient` for the
+  token endpoint. Refresh token grant is attempted first when a cached token nears expiry; any refresh failure falls
+  back to a fresh browser login.
+- **Callback**: loopback `HttpServer` on `127.0.0.1:<port>` only, configured by `SPRINGLENS_OAUTH2_REDIRECT_URI`;
+  accepts only `GET` on the exact path, processes a callback once, checks `state` in constant time, validates the code
+  length/control characters, returns generic HTML pages (no tokens, no error descriptions), and is stopped in a
+  `finally` block (including on timeout or browser-launch failure). The `code_verifier` stays only in memory and is
+  never put in the authorization URL or logged.
+- **Token storage**: access and refresh tokens live only in memory inside `OAuth2TokenService`; a pre-acquired
+  access token is additionally held by the in-flight `PreparedRequest` (and, for `debug_burst`, by the current
+  Actuator thread until its `finally` cleanup) and is never serialized, logged or returned. Tokens are never
+  persisted. Expiry uses `expires_in` with a bounded safety skew; invalid/oversized token responses (> 1 MiB) are
+  rejected.
+- **Error sanitization**: token endpoint failures expose only the HTTP status and a sanitized `error` code matching
+  `[A-Za-z0-9_.-]{1,64}`; never `error_description`, token values, the form body or the raw response body. Browser
+  launch failures log the authorization URL on `stderr` (not `stdout`) and return a generic `OAUTH2_AUTHORIZATION_FAILED`.
+- **Headers**: `TargetHttpClient` adds `Authorization: Bearer <token>` only when OAuth2 is enabled and `headersJson`
+  has no explicit `Authorization` header (case-insensitive). Explicit credentials always win. Control characters in a
+  provider-returned token are rejected (`OAUTH2_TOKEN_ERROR`). A 401/403 is returned as-is; requests are never
+  automatically retried after 401. `ActuatorClient` sends the bearer token only when both `springlens.oauth2.enabled`
+  and `springlens.oauth2.apply-to-actuator` are true.
+- **Ordering**: target-calling services (`EndpointTraceService`, `EndpointLogTraceService`, `EndpointDiagnosisService`,
+  `BurstDebugService`) call `prepareAuthorization` after validation and **before** taking `TraceCoordinator` or
+  changing a logger level, so a potentially slow browser login never happens under the lock. The token obtained during
+  this preflight is bound to the prepared request (and, for `debug_burst`, to the current Actuator thread until the
+  final restoration) and reused for execution, so no token provider call, refresh or browser flow occurs while the lock
+  is held. Browser launcher child processes redirect stdout/stderr to discard so they cannot corrupt MCP JSON-RPC.
+- **Startup validation**: missing endpoints/client ID, non-positive timeout, invalid redirect URI, plaintext `http://`
+  for a remote endpoint, or forbidden non-local endpoints fail startup with `OAUTH2_CONFIGURATION_ERROR` or the
+  `LocalhostGuard` code. The client secret is never logged (startup logs only the enabled flag and `applyToActuator`).
+
 ## 3. Other Protections
 
 - **HTTP methods**: only `GET`, `HEAD`, `OPTIONS`, `POST` (`METHOD_NOT_ALLOWED`). Never `PUT`, `PATCH`, `DELETE`,
@@ -189,8 +245,11 @@ new connection (DriverManager, no pool)
   value (`< 0x20` or `0x7f`, including tabulation) is refused (`INVALID_HEADERS`).
 - **Actuator responses**: 16 Mio cap (`ACTUATOR_RESPONSE_TOO_LARGE`).
 - **Target responses**: preview limited to 4 096 bytes read and 1 024 characters after masking; binaries omitted.
-- **Logging**: SLF4J only, never `printStackTrace()` nor `System.out`. Header values, passwords and sensitive contents are
-  never logged.
+- **OAuth2**: token responses capped at 1 MiB; authorization code length capped at 8 192 characters; authorization
+  timeout positive (default 120 s); loopback callback port must be explicit. Tokens, refresh tokens, authorization
+  codes and client secrets are never logged or returned.
+- **Logging**: SLF4J only, never `printStackTrace()` nor `System.out`. Header values, passwords, OAuth2 tokens/client
+  secrets and sensitive contents are never logged.
 - **Unexpected errors**: `ToolResults` logs the trace on `stderr` and returns only a generic `INTERNAL_ERROR`.
 - **Inspection tools**: `inspect_actuator_metrics`, `inspect_threads`, `inspect_loggers`, `inspect_db_activity`,
   `inspect_db_stats` and `inspect_top_queries` execute only fixed read-only queries; `suggest_indexes` executes only
@@ -257,6 +316,10 @@ All codes are defined in `dev.springlens.ErrorCodes`. Never rename a code withou
 | `METRIC_NOT_FOUND` | Unknown metric name for `inspect_actuator_metrics`. | `ActuatorMetricsService` |
 | `INVALID_LEVEL_FILTER` | Invalid log level for `trace_endpoint_logs` (`levelFilter`). | `EndpointLogTraceService` |
 | `PG_STAT_STATEMENTS_UNAVAILABLE` | `pg_stat_statements` view absent or extension not loaded (`inspect_top_queries`, `diagnose_setup`). | `TopQueriesService` / `SetupDiagnosisService` |
+| `OAUTH2_CONFIGURATION_ERROR` | OAuth2 enabled with incomplete/invalid configuration (endpoints, remote endpoint using plaintext `http://`, client ID, timeout, redirect URI). | `OAuth2Support` / `StartupSecurityValidator` / `OAuth2TokenService` |
+| `OAUTH2_AUTHORIZATION_FAILED` | Browser launch failure, callback listener failure, state mismatch, authorization server error or invalid code. | `OAuth2TokenService` |
+| `OAUTH2_AUTHORIZATION_TIMEOUT` | User did not complete browser authorization before `SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT`. | `OAuth2TokenService` |
+| `OAUTH2_TOKEN_ERROR` | Token endpoint unreachable, HTTP error, invalid/oversized token response or unusable access token. | `OAuth2TokenService` / `TargetHttpClient` / `ActuatorClient` |
 | `MISSING_FK_INDEX` | **Warning**: FK without supporting index. | `SchemaRenderer` |
 
 ## 5. Known Limits
@@ -278,6 +341,11 @@ All codes are defined in `dev.springlens.ErrorCodes`. Never rename a code withou
   the call; the `truncated` flag and `log.linesRead` allow detecting this.
 - **`inspect_db_activity` SQL**: the returned SQL text is normalized (literals replaced by `?`) but is not remasked
   afterwards, to preserve the `?` placeholders; session metadata is, however, masked.
+- **OAuth2 tokens**: holder tokens are held in process memory only for the lifetime of the process; there is no
+  encrypted token store, logout/revocation attempt or persistent login. Browser login is interactive and must be
+  completed within the configured timeout; if the MCP client times out first, the next call may trigger a new login.
+  Remote Keycloak endpoints require `SPRINGLENS_ALLOW_NON_LOCALHOST=true` and `https://` (plaintext HTTP is
+  accepted only for `localhost`/`127.0.0.1`). SpringLens does not verify access token contents or scopes locally.
 
 ## 6. Verify the Guardrails
 
@@ -286,6 +354,7 @@ Unit tests lock these rules (no external services required):
 | Guard | Main Tests |
 |---|---|
 | Local scope | `LocalhostGuardTest`, `StartupSecurityValidatorTest`, `SpringLensPropertiesTest` |
+| OAuth2 client | `OAuth2TokenServiceTest`, `TargetHttpClientTest`, `ActuatorClientTest`, `StartupSecurityValidatorTest`, `SpringLensPropertiesTest`, `SetupDiagnosisServiceTest` |
 | Masking | `SecretMaskerTest`, `ContextInspectionServiceTest`, `ActuatorClientTest`, `TargetHttpClientTest`, `ActuatorMetricsServiceTest`, `ThreadDumpServiceTest`, `EndpointLogTraceServiceTest`, `EndpointDiagnosisServiceTest`, `SetupDiagnosisServiceTest`, `TopQueriesServiceTest`, `DbStatsServiceTest`, `IndexSuggestionServiceTest`, `BurstDebugServiceTest` |
 | SQL-only / JDBC | `ReadOnlySqlValidatorTest`, `ReadOnlyJdbcExecutorTest`, `SqlExplainServiceTest`, `DbSchemaServiceTest`, `DbActivityServiceTest`, `DbStatsServiceTest`, `TopQueriesServiceTest`, `IndexSuggestionServiceTest`, `SetupDiagnosisServiceTest` |
 | Logger restoration | `BurstDebugServiceTest`, `ActuatorClientTest` |

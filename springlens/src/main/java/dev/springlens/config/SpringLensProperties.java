@@ -1,5 +1,7 @@
 package dev.springlens.config;
 
+import java.time.Duration;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -26,6 +28,7 @@ public class SpringLensProperties {
     private String database = "auto";
     private String logFile = "";
     private String allowNonLocalhost = "false";
+    private final OAuth2 oauth2 = new OAuth2();
 
     /**
      * Base URL of the target application (default {@code http://localhost:8080}).
@@ -227,5 +230,216 @@ public class SpringLensProperties {
             result = result.substring(0, result.length() - 1);
         }
         return result;
+    }
+
+    /**
+     * OAuth2 client configuration for optional browser-based Authorization Code + PKCE
+     * authentication toward a Keycloak-compatible authorization server.
+     *
+     * <p>Authentication is disabled by default. The client secret, when configured, is used only
+     * in the token request form and is never logged or returned.</p>
+     *
+     * @return the OAuth2 configuration, never {@code null}
+     */
+    public OAuth2 getOauth2() {
+        return oauth2;
+    }
+
+    /**
+     * Optional OAuth2 Authorization Code + PKCE client settings bound to {@code springlens.oauth2.*}.
+     */
+    public static class OAuth2 {
+
+        private boolean enabled = false;
+        private String authorizationUri = "";
+        private String tokenUri = "";
+        private String clientId = "";
+        private String clientSecret = "";
+        private String scopes = "";
+        private String redirectUri = "http://127.0.0.1:8765/callback";
+        private Duration authorizationTimeout = Duration.ofMinutes(2);
+        private boolean applyToActuator = false;
+
+        /**
+         * Creates a disabled OAuth2 configuration.
+         */
+        public OAuth2() {
+        }
+
+        /**
+         * Indicates whether browser-based OAuth2 authentication is enabled.
+         *
+         * @return {@code true} when enabled
+         */
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        /**
+         * Enables or disables browser-based OAuth2 authentication.
+         *
+         * @param enabled {@code true} to enable
+         */
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        /**
+         * Authorization endpoint URL (for example Keycloak's
+         * {@code /realms/{realm}/protocol/openid-connect/auth}).
+         *
+         * @return the raw authorization endpoint URL
+         */
+        public String getAuthorizationUri() {
+            return authorizationUri;
+        }
+
+        /**
+         * Sets the authorization endpoint URL.
+         *
+         * @param authorizationUri authorization endpoint URL
+         */
+        public void setAuthorizationUri(String authorizationUri) {
+            this.authorizationUri = authorizationUri;
+        }
+
+        /**
+         * Token endpoint URL (for example Keycloak's
+         * {@code /realms/{realm}/protocol/openid-connect/token}).
+         *
+         * @return the raw token endpoint URL
+         */
+        public String getTokenUri() {
+            return tokenUri;
+        }
+
+        /**
+         * Sets the token endpoint URL.
+         *
+         * @param tokenUri token endpoint URL
+         */
+        public void setTokenUri(String tokenUri) {
+            this.tokenUri = tokenUri;
+        }
+
+        /**
+         * OAuth2 client identifier.
+         *
+         * @return the client ID
+         */
+        public String getClientId() {
+            return clientId;
+        }
+
+        /**
+         * Sets the OAuth2 client identifier.
+         *
+         * @param clientId client ID
+         */
+        public void setClientId(String clientId) {
+            this.clientId = clientId;
+        }
+
+        /**
+         * Optional client secret for a confidential client. Never logged or returned.
+         *
+         * @return the client secret (empty for a public PKCE client)
+         */
+        public String getClientSecret() {
+            return clientSecret;
+        }
+
+        /**
+         * Sets the optional client secret.
+         *
+         * @param clientSecret client secret
+         */
+        public void setClientSecret(String clientSecret) {
+            this.clientSecret = clientSecret;
+        }
+
+        /**
+         * Space-separated OAuth2 scopes sent in the authorization request (optional).
+         *
+         * @return the raw scope string
+         */
+        public String getScopes() {
+            return scopes;
+        }
+
+        /**
+         * Sets the space-separated OAuth2 scopes.
+         *
+         * @param scopes scope string
+         */
+        public void setScopes(String scopes) {
+            this.scopes = scopes;
+        }
+
+        /**
+         * Loopback redirect URI with an explicit {@code 127.0.0.1} host and port. It must be
+         * registered verbatim in the authorization server client configuration.
+         *
+         * @return the raw redirect URI
+         */
+        public String getRedirectUri() {
+            return redirectUri;
+        }
+
+        /**
+         * Sets the loopback redirect URI.
+         *
+         * @param redirectUri redirect URI such as {@code http://127.0.0.1:8765/callback}
+         */
+        public void setRedirectUri(String redirectUri) {
+            this.redirectUri = redirectUri;
+        }
+
+        /**
+         * Maximum time to wait for the user to complete authentication in the browser.
+         *
+         * @return the authorization timeout
+         */
+        public Duration getAuthorizationTimeout() {
+            return authorizationTimeout;
+        }
+
+        /**
+         * Sets the maximum time to wait for browser authentication.
+         *
+         * @param authorizationTimeout positive timeout
+         */
+        public void setAuthorizationTimeout(Duration authorizationTimeout) {
+            this.authorizationTimeout = authorizationTimeout;
+        }
+
+        /**
+         * Indicates whether the same OAuth2 access token is also sent to Actuator calls.
+         * Disabled by default so an open Actuator is not affected by a bearer token it does not
+         * expect.
+         *
+         * @return {@code true} to send the bearer token to Actuator
+         */
+        public boolean isApplyToActuator() {
+            return applyToActuator;
+        }
+
+        /**
+         * Enables or disables sending the bearer token to Actuator calls.
+         *
+         * @param applyToActuator {@code true} to authenticate Actuator calls too
+         */
+        public void setApplyToActuator(boolean applyToActuator) {
+            this.applyToActuator = applyToActuator;
+        }
+
+        /**
+         * Indicates whether a client secret is configured.
+         *
+         * @return {@code true} if a non-blank client secret is configured
+         */
+        public boolean hasClientSecret() {
+            return clientSecret != null && !clientSecret.isBlank();
+        }
     }
 }

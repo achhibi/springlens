@@ -17,7 +17,8 @@ spring:
         type: SYNC
         # Intentionally no "protocol" property: legacy STDIO handshake (initialize), which recent
         # Claude Code clients negotiate down to. Set SPRING_AI_MCP_SERVER_PROTOCOL=MODERN only if every client is modern.
-        request-timeout: 60s
+        # OAuth2 browser login may hold a tool call while the user authenticates (120s default).
+        request-timeout: 180s
         instructions: >
           SpringLens is a local-only, read-only diagnostic server for a running Spring Boot application.
           It inspects Actuator endpoints, traces SQL logged during a single HTTP call, explains read-only
@@ -36,6 +37,17 @@ springlens:
   log-file: ${SPRINGLENS_LOG_FILE:}
   # Read as a String on purpose: only the literal value "true" enables non-localhost targets.
   allow-non-localhost: ${SPRINGLENS_ALLOW_NON_LOCALHOST:false}
+  # Optional OAuth2 Authorization Code + PKCE browser login (disabled by default).
+  oauth2:
+    enabled: ${SPRINGLENS_OAUTH2_ENABLED:false}
+    authorization-uri: ${SPRINGLENS_OAUTH2_AUTHORIZATION_URI:}
+    token-uri: ${SPRINGLENS_OAUTH2_TOKEN_URI:}
+    client-id: ${SPRINGLENS_OAUTH2_CLIENT_ID:}
+    client-secret: ${SPRINGLENS_OAUTH2_CLIENT_SECRET:}
+    scopes: ${SPRINGLENS_OAUTH2_SCOPES:}
+    redirect-uri: "${SPRINGLENS_OAUTH2_REDIRECT_URI:http://127.0.0.1:8765/callback}"
+    authorization-timeout: ${SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT:120s}
+    apply-to-actuator: ${SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR:false}
 
 logging:
   level:

@@ -159,6 +159,7 @@ class BurstDebugServiceTest {
         verify(actuatorClient).setLoggerLevel(LOGGER, "DEBUG");
         verify(actuatorClient).setLoggerLevel(LOGGER, "INFO");
         verify(actuatorClient, times(2)).getLoggerLevels(LOGGER);
+        verify(actuatorClient).clearPreparedAuthorization();
     }
 
     @Test

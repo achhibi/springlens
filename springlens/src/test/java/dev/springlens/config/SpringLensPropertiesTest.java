@@ -20,6 +20,12 @@ class SpringLensPropertiesTest {
         assertThat(properties.isAllowNonLocalhost()).isFalse();
         assertThat(properties.hasDb()).isFalse();
         assertThat(properties.hasLogFile()).isFalse();
+        assertThat(properties.getOauth2()).isNotNull();
+        assertThat(properties.getOauth2().isEnabled()).isFalse();
+        assertThat(properties.getOauth2().isApplyToActuator()).isFalse();
+        assertThat(properties.getOauth2().getRedirectUri()).isEqualTo("http://127.0.0.1:8765/callback");
+        assertThat(properties.getOauth2().getAuthorizationTimeout()).isEqualTo(java.time.Duration.ofMinutes(2));
+        assertThat(properties.getOauth2().hasClientSecret()).isFalse();
     }
 
     @Test
@@ -59,5 +65,18 @@ class SpringLensPropertiesTest {
         assertThat(properties.normalizedActuatorBaseUrl()).isEmpty();
         assertThat(properties.hasDb()).isFalse();
         assertThat(properties.hasLogFile()).isFalse();
+    }
+
+    @Test
+    void oauth2ClientSecretDetectionIgnoresBlankValues() {
+        SpringLensProperties properties = new SpringLensProperties();
+        SpringLensProperties.OAuth2 oauth2 = properties.getOauth2();
+
+        oauth2.setClientSecret("   ");
+        assertThat(oauth2.hasClientSecret()).isFalse();
+        oauth2.setClientSecret("secret");
+        assertThat(oauth2.hasClientSecret()).isTrue();
+        oauth2.setClientSecret(null);
+        assertThat(oauth2.hasClientSecret()).isFalse();
     }
 }

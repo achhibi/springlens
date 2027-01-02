@@ -27,7 +27,7 @@ const observer = new IntersectionObserver(function(entries) {
     });
 }, observerOptions);
 
-document.querySelectorAll('.feature-card, .tool, .quick-step').forEach(el => {
+document.querySelectorAll('.feature-card, .tool, .oauth2-card, .oauth2-setup, .quick-step').forEach(el => {
     el.style.opacity = '0';
     el.style.transform = 'translateY(20px)';
     el.style.transition = 'opacity 0.6s ease, transform 0.6s ease';

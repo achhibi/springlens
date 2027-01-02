@@ -541,6 +541,241 @@ a:hover {
 }
 
 /* ===================================
+   OAUTH2 SECTION
+   =================================== */
+
+.oauth2 {
+    padding: 4rem 0;
+    background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.oauth2-header {
+    text-align: center;
+    margin-bottom: 3rem;
+}
+
+.oauth2-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.9rem;
+    margin-bottom: 1rem;
+    border: 1px solid rgba(63, 185, 80, 0.45);
+    border-radius: 50px;
+    background: rgba(63, 185, 80, 0.12);
+    color: var(--success);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.oauth2 h2 {
+    font-size: 2.5rem;
+    color: var(--text-primary);
+    margin-bottom: 1rem;
+}
+
+.oauth2 .section-subtitle {
+    max-width: 760px;
+    margin: 0 auto;
+}
+
+.oauth2-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.oauth2-card {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.75rem;
+    transition: all 0.3s ease;
+}
+
+.oauth2-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-3px);
+    box-shadow: 0 10px 30px rgba(88, 166, 255, 0.1);
+}
+
+.oauth2-card i {
+    font-size: 2rem;
+    color: var(--accent);
+    margin-bottom: 0.85rem;
+}
+
+.oauth2-card h3 {
+    font-size: 1.15rem;
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+.oauth2-card p {
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    line-height: 1.65;
+    margin: 0;
+}
+
+.oauth2-card code,
+.oauth2-facts code {
+    background-color: var(--bg-tertiary);
+    color: var(--accent);
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    font-size: 0.85em;
+}
+
+.oauth2-setup {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr;
+    gap: 2rem;
+    align-items: center;
+    padding: 1.75rem;
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+}
+
+.oauth2-setup-info h3 {
+    font-size: 1.35rem;
+    color: var(--text-primary);
+    margin-bottom: 0.75rem;
+}
+
+.oauth2-setup-info p {
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 1.25rem;
+}
+
+.oauth2-config-card {
+    background-color: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 15px 40px rgba(0, 0, 0, 0.25);
+}
+
+.oauth2-card-title {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+}
+
+.oauth2-card-title i {
+    font-size: 1.4rem;
+    color: var(--accent);
+}
+
+.oauth2-card-title h3 {
+    font-size: 1.25rem;
+    color: var(--text-primary);
+    margin: 0;
+}
+
+.oauth2-config-card pre {
+    background-color: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.1rem;
+    margin: 0;
+    overflow-x: auto;
+}
+
+.oauth2-config-card pre code {
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: #79c0ff;
+    font-size: 0.82rem;
+    line-height: 1.7;
+    white-space: pre;
+}
+
+.oauth2-facts {
+    list-style: none;
+    display: grid;
+    gap: 0.55rem;
+    margin-bottom: 1.5rem;
+}
+
+.oauth2-facts li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    color: var(--text-secondary);
+    font-size: 0.92rem;
+}
+
+.oauth2-facts i {
+    color: var(--success);
+    margin-top: 0.25rem;
+}
+
+.oauth2-doc-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.75rem 1.1rem;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--accent);
+    font-weight: 600;
+    transition: all 0.3s ease;
+}
+
+.oauth2-doc-link:hover {
+    background-color: var(--accent);
+    color: var(--bg-primary);
+}
+
+@media (max-width: 768px) {
+    .oauth2 {
+        padding: 3rem 0;
+    }
+
+    .oauth2 h2 {
+        font-size: 2rem;
+    }
+
+    .oauth2-cards {
+        grid-template-columns: 1fr;
+    }
+
+    .oauth2-setup {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .oauth2 {
+        padding: 2rem 0;
+    }
+
+    .oauth2 h2 {
+        font-size: 1.5rem;
+    }
+
+    .oauth2-card {
+        padding: 1.25rem;
+    }
+
+    .oauth2-setup {
+        padding: 1.25rem;
+    }
+
+    .oauth2-config-card {
+        padding: 1.25rem;
+    }
+}
+
+/* ===================================
    STATS SECTION
    =================================== */
 

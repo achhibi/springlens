@@ -36,6 +36,16 @@ Une exception inattendue est journalisée sur `stderr` (jamais renvoyée) et don
 Toute URL finale est revalidée par `LocalhostGuard` (`NON_LOCALHOST_BLOCKED`, `INVALID_URL`). Les redirections ne sont
 jamais suivies.
 
+When optional OAuth2 is enabled (`SPRINGLENS_OAUTH2_ENABLED=true`), target calls without an explicit `Authorization`
+header acquire a bearer token through the browser Authorization Code + PKCE flow and send it as
+`Authorization: Bearer <token>`. An explicit `Authorization` header in `headersJson` always takes precedence. Tokens
+never appear in tool arguments, outputs or errors; a 401/403 is returned normally without retrying. Authorization and
+token failures surface as `OAUTH2_CONFIGURATION_ERROR`, `OAUTH2_AUTHORIZATION_FAILED`,
+`OAUTH2_AUTHORIZATION_TIMEOUT` or `OAUTH2_TOKEN_ERROR`. OAuth2 endpoints are revalidated at startup and on every
+call; plaintext `http://` is accepted only for loopback hosts (`localhost`/`127.0.0.1`) while remote endpoints
+require `https://`. The token is acquired before any trace lock, log snapshot or logger change and reused for the
+request, so no refresh or browser flow runs under the lock.
+
 ### Plafonds
 
 | Élément | Plafond |
@@ -227,10 +237,11 @@ juste avant l'appel et celle prise juste après.
 ### Déroulé
 
 1. validation complète de la requête (`TargetHttpClient.prepare`) avant tout effet de bord ;
-2. verrou exclusif `TraceCoordinator` ;
-3. snapshot de fin de fichier de log ;
-4. appel HTTP (4xx/5xx = résultat normal, échec transport → `httpError`) ;
-5. attente de vidage (`settle`, 100 ms), lecture des nouvelles lignes (5 000 max / 4 Mio), extraction, normalisation et
+2. si OAuth2 est activé, `prepareAuthorization` complète le login navigateur avant le verrou ;
+3. verrou exclusif `TraceCoordinator` ;
+4. snapshot de fin de fichier de log ;
+5. appel HTTP (4xx/5xx = résultat normal, échec transport → `httpError`) ;
+6. attente de vidage (`settle`, 100 ms), lecture des nouvelles lignes (5 000 max / 4 Mio), extraction, normalisation et
    détection N+1.
 
 ### Réponse
@@ -812,6 +823,7 @@ Aucun.
 |---|---|
 | `target-url`, `actuator-url` | Valident `SPRINGLENS_TARGET_BASE_URL` et `SPRINGLENS_ACTUATOR_BASE_URL` via `LocalhostGuard` (OK/FAIL, code et hint en cas d'échec). |
 | `host-policy` | OK si la garde locale est active ; WARN si `SPRINGLENS_ALLOW_NON_LOCALHOST=true`. |
+| `oauth2` | OK: reports whether optional OAuth2 browser authentication is disabled or enabled (with authorization/token endpoint URLs, redirect URI and `applyToActuator`). Plaintext `http://` for a remote endpoint fails the check with `OAUTH2_CONFIGURATION_ERROR`. The client secret is never included. |
 | `actuator.health` | `GET /actuator/health` : OK si JSON ; HTTP 404 → WARN et poursuite ; `TARGET_UNREACHABLE` ou `ACTUATOR_ACCESS_DENIED` → FAIL et arrêt des sondes d'endpoints ; autre erreur → FAIL. |
 | `actuator.<endpoint>` | Pour `beans`, `conditions`, `mappings`, `env`, `flyway`, `loggers`, `metrics` et `threaddump` : OK si JSON ; 404 → WARN avec hint d'exposition ; `ACTUATOR_ACCESS_DENIED`/`TARGET_UNREACHABLE` → FAIL, ajout d'un contrôle `actuator.endpoints` FAIL et arrêt des sondes restantes ; autre erreur → FAIL. |
 | `actuator.endpoints` | FAIL si les sondes n'ont pas pu être faites (santé injoignable ou accès refusé, ou arrêt en cours de parcours). |
@@ -1010,6 +1022,7 @@ Tous les codes sont définis dans `dev.springlens.ErrorCodes`. Le code `MISSING_
 | Périmètre local / URL | `INVALID_URL`, `NON_LOCALHOST_BLOCKED`, `INVALID_JDBC_URL`, `UNSUPPORTED_DB`, `FORBIDDEN_JDBC_PARAM`, `NON_LOCALHOST_DB_BLOCKED` |
 | Appels HTTP cible | `INVALID_HTTP_METHOD`, `METHOD_NOT_ALLOWED`, `INVALID_PATH`, `INVALID_HEADERS`, `TOO_MANY_HEADERS`, `BODY_NOT_ALLOWED`, `BODY_TOO_LARGE` |
 | Actuator / loggers | `ACTUATOR_ACCESS_DENIED`, `ACTUATOR_ENDPOINT_NOT_FOUND`, `ACTUATOR_HTTP_ERROR`, `ACTUATOR_INVALID_RESPONSE`, `ACTUATOR_RESPONSE_TOO_LARGE`, `TARGET_UNREACHABLE`, `LOGGER_NOT_FOUND`, `LOGGER_LEVEL_REJECTED`, `INVALID_LOGGER_NAME`, `INVALID_LOG_LEVEL`, `METRIC_NOT_FOUND` |
+| Optional OAuth2 | `OAUTH2_CONFIGURATION_ERROR`, `OAUTH2_AUTHORIZATION_FAILED`, `OAUTH2_AUTHORIZATION_TIMEOUT`, `OAUTH2_TOKEN_ERROR` |
 | Fichier de log | `LOG_FILE_NOT_CONFIGURED`, `LOG_FILE_NOT_FOUND`, `LOG_FILE_UNREADABLE`, `LOG_READ_FAILED` |
 | SQL / PostgreSQL | `EMPTY_SQL`, `SQL_TOO_LONG`, `ONLY_SELECT_ALLOWED`, `MULTI_STATEMENT_NOT_ALLOWED`, `FORBIDDEN_SQL_KEYWORD`, `FORBIDDEN_LOCKING_CLAUSE`, `FORBIDDEN_SQL_FUNCTION`, `INVALID_SQL`, `DB_NOT_CONFIGURED`, `DB_UNREACHABLE`, `DB_ERROR`, `EXPLAIN_NO_RESULT`, `INVALID_EXPLAIN_OUTPUT`, `PG_STAT_STATEMENTS_UNAVAILABLE` |
 | Avertissement schéma | `MISSING_FK_INDEX` |

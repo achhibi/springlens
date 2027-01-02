@@ -4,7 +4,7 @@ This file describes the repository's operation, useful commands, architecture, a
 
 ## In a Nutshell
 
-- **SpringLens** is a **STDIO** MCP server (Java 21, Maven) that inspects a local Spring Boot application via Actuator, traces SQL and logs from an HTTP call, explains read-only PostgreSQL queries, inspects the schema, activity and PostgreSQL statistics, suggests indexes, inspects metrics/threads/loggers and captures a "burst" of logs after temporarily raising a logger's level.
+- **SpringLens** is a **STDIO** MCP server (Java 21, Maven) that inspects a local Spring Boot application via Actuator, traces SQL and logs from an HTTP call, explains read-only PostgreSQL queries, inspects the schema, activity and PostgreSQL statistics, suggests indexes, inspects metrics/threads/loggers and captures a "burst" of logs after temporarily raising a logger's level. It can optionally act as an OAuth2 Authorization Code + PKCE client (browser login against Keycloak) for protected target endpoints; disabled by default.
 - Maven coordinates: `dev.springlens:springlens:0.1.0-SNAPSHOT`, package `dev.springlens`, final JAR `target/springlens.jar` (`finalName` = `springlens`).
 - Stack: Spring Boot 4.2.1, Spring AI MCP Server 2.1.1 (BOM), Spring Framework 7 (`RestClient`), Jackson 3 (`tools.jackson.databind.*`), JDK `java.net.http.HttpClient`, PostgreSQL JDBC, Logback, JUnit Jupiter 6 / AssertJ / Mockito for tests.
 - **Languages**: identifiers, `@Tool`/`@ToolParam` tool descriptions, error messages and `hint` are in **English**; Javadoc, comments, `README.md`, `CLAUDE.md`, `docs/*.md`, `examples/prompts.md` and user responses are in **English**.
@@ -13,7 +13,7 @@ This file describes the repository's operation, useful commands, architecture, a
 
 ```bash
 mvn -q -DskipTests compile        # quick compilation
-mvn test                          # 374 unit tests (no external services required)
+mvn test                          # 450 unit tests (no external services required)
 mvn -q -Dtest=LocalhostGuardTest test
 mvn -q -Dtest=TargetHttpClientTest#neverFollowsRedirects test
 mvn package                       # tests + target/springlens.jar
@@ -52,11 +52,16 @@ src/main/java/dev/springlens/
 │   ├── SecretMasker.java           # ***MASKED*** masking of keys/values/text/headers
 │   ├── SqlLexer.java               # SQL tokenization (comments, literals, quoted identifiers)
 │   └── ReadOnlySqlValidator.java   # SELECT / WITH ... SELECT only, no writes or locks
+├── oauth2/
+│   ├── AccessTokenProvider.java    # supplies bearer token to HTTP clients (never logged/returned)
+│   ├── OAuth2TokenService.java     # lazy Authorization Code + PKCE (S256), loopback callback, in-memory cache/refresh
+│   ├── OAuth2Support.java          # startup/runtime config + redirect URI validation
+│   └── BrowserLauncher.java, DesktopBrowserLauncher.java # browser abstraction, stdout/stderr discarded
 ├── client/
-│   ├── TargetHttpClient.java       # prepare/execute/call; validation before any side effects
+│   ├── TargetHttpClient.java       # prepare/execute/call/prepareAuthorization; optional bearer injection
 │   ├── HeadersParser.java          # parsing/validation of headersJson (limits, duplicate, forbidden headers)
 │   ├── ResponsePreviewReader.java  # truncated preview before truncation, binaries omitted
-│   ├── ActuatorClient.java         # GET JSON Actuator + GET/POST /loggers/{name}
+│   ├── ActuatorClient.java         # GET JSON Actuator + GET/POST /loggers/{name}; optional bearer if configured
 │   └── HttpCallResult.java, LoggerLevels.java, TransportErrors.java
 ├── service/
 │   ├── dialect/
@@ -125,22 +130,22 @@ Any modification must preserve these rules; existing tests enforce them, add mor
 3. **Secret masking with `***MASKED***`.** Any key/header containing `password`, `secret`, `token`, `key`, `credential`, `auth`, `jwt` or `cookie` (case-insensitive substring) has its entire value masked, including objects (`{value, origin}`), before any filtering or preview. `SecretMasker` never mutates its inputs. Request/response headers are never returned or logged.
 4. **100% read-only SQL.** `ReadOnlySqlValidator` accepts only a `SELECT` instruction or `WITH ... SELECT` (comments and literals ignored); refuses multi-instruction, write/DDL, `SELECT INTO`, locks (`FOR UPDATE/SHARE/NO KEY UPDATE/KEY SHARE`) and dangerous functions (`nextval`, `setval`, `pg_terminate_backend`, `dblink`, etc.). `ReadOnlyJdbcExecutor` performs `setReadOnly(true)` → `setAutoCommit(false)` → query (30 s timeout) → `rollback()` → `close()` in a `finally`, even on failure. Table filters and names are never concatenated in the SQL.
 5. **Guaranteed log level restoration.** In `BurstDebugService`, the order is: validation → lock → `getLoggerLevels` → `restoreArmed = true` → `setLoggerLevel` → snapshot → call → collection → `finally` exact restoration of the `configuredLevel` (including `null`) + `GET` verification + 1 new attempt (2 max total). Never move `restoreArmed = true` or the restoration outside the `finally`. A definitive failure is logged as `ERROR` and returned via `levelRestored=false` + `restoreError`.
-6. **Before any side effect.** `TargetHttpClient.prepare` validates method, path, headers and body before any network call; `EndpointTraceService.trace` calls `prepare` before acquiring the lock; log window tools (`trace_endpoint_sql`, `debug_burst`, `trace_endpoint_logs`, `diagnose_endpoint`) validate all their arguments before any log file reading, and the log snapshot is taken before the target call. A business `SpringLensException` is returned by `ToolResults` in the form `{"error":"CODE","message":"…","hint":"…"}`; any other exception is logged on stderr and converted to generic `INTERNAL_ERROR` (no internal details in the HTTP response).
-7. **No authentication or writing.** SpringLens does not bypass Spring Security (403 → `ACTUATOR_ACCESS_DENIED`), never follows redirects, accepts only `GET`, `HEAD`, `OPTIONS` and `POST`, and never returns response headers.
+6. **Before any side effect.** `TargetHttpClient.prepare` validates method, path, headers and body before any network call; `EndpointTraceService.trace` calls `prepare` before acquiring the lock; when OAuth2 is enabled, `prepareAuthorization` completes the browser login **before** the lock/log snapshot/logger change (see `BurstDebugService` also calling `ActuatorClient.prepareAuthorization`); log window tools (`trace_endpoint_sql`, `debug_burst`, `trace_endpoint_logs`, `diagnose_endpoint`) validate all their arguments before any log file reading, and the log snapshot is taken before the target call. A business `SpringLensException` is returned by `ToolResults` in the form `{"error":"CODE","message":"…","hint":"…"}`; any other exception is logged on stderr and converted to generic `INTERNAL_ERROR` (no internal details in the HTTP response).
+7. **No implicit authentication or writing.** SpringLens does not bypass Spring Security (403 → `ACTUATOR_ACCESS_DENIED`), never follows redirects, accepts only `GET`, `HEAD`, `OPTIONS` and `POST`, and never returns response headers. Optional OAuth2 is disabled by default; when enabled it adds a bearer token only to target calls (Actuator only if `SPRINGLENS_OAUTH2_APPLY_TO_ACTUATOR=true`) and never retries a request after 401. Explicit `Authorization` in `headersJson` always wins. Tokens/client secrets must never appear in tool args, outputs, logs, errors, previews or stdout; token-endpoint errors expose only HTTP status and a sanitized OAuth2 `error` code.
 
 ## Conventions
 
 - **Errors**: always `new SpringLensException(ErrorCodes.X, message, hint)` with an `ErrorCodes` constant (never a code literal in business code), a stable `SCREAMING_SNAKE_CASE` code and tested. Factual messages and `hint` are in English. Add a code in `ErrorCodes`, `docs/TOOLS.md`/`docs/SECURITY.md` and the relevant tests.
 - **Javadoc / comments**: in **English**, with `@param`, `@return` and `@throws` on public types and methods; `mvn javadoc:javadoc` (`doclint=all`) must remain without warnings. Comments explain the "why" (security invariants, operation order), not code lines.
 - **JSON**: Jackson 3 (`tools.jackson.databind.JsonNode`, `ObjectNode`, `ArrayNode`, `JsonMapper`). Note: `JsonNode` has no `put*` methods; cast to `ObjectNode` (e.g. `root.putObject("contexts").putObject(...)` returns `ObjectNode`). Tool outputs are serialized to compact JSON by `ToolResults`.
-- **Services**: return `ObjectNode` or records, do not depend on Spring context (instanciable at main in tests). Clients (`TargetHttpClient`, `ActuatorClient`) take `RestClient`, `LocalhostGuard`, `SpringLensProperties` and `JsonMapper` via constructor. `ContextInspectionService` and `DbSchemaService` are thin facades that delegate to `service/context/*` and `service/schema/*`.
+- **Services**: return `ObjectNode` or records, do not depend on Spring context (instanciable at main in tests). Clients (`TargetHttpClient`, `ActuatorClient`) keep a 4-arg constructor (no OAuth2) used by tests and a Spring `@Autowired` 5-arg constructor taking `AccessTokenProvider`. `ContextInspectionService` and `DbSchemaService` are thin facades that delegate to `service/context/*` and `service/schema/*`.
 - **MCP Tools**: `@Tool(name = ..., description = ...)` and `@ToolParam(required = ..., description = ...)` in English; each `*Tools` class is a `@Component` that delegates to a service via `ToolResults.run(jsonMapper, "tool name", ...)`. `McpToolsConfig` exposes the fifteen `@Component` via the `ToolCallbackProvider` bean (`MethodToolCallbackProvider.builder().toolObjects(...)`).
 - **Limits**: public or named constants in the concerned services (see README table). Any truncated response carries a dedicated flag (`truncated`, `nodesTruncated`, `seqScansTruncated`, `warningsTruncated`, `foreignKeyWarningsTruncated`, `unusedIndexesTruncated`, `rootCausesTruncated`, `lineTruncated`) and an exact total counter.
 - **Logs**: SLF4J only. `dev.springlens` at `INFO`, root `WARN` on stderr. Log reading errors in `EndpointTraceService`, `EndpointLogTraceService` and `EndpointDiagnosisService` (via `LogWindowCapture`) are captured in `log.warn` and exposed in the `log.error` JSON node without failing the HTTP result; snapshot errors, however, are propagated before the target call.
 
 ## Tests
 
-- 34 classes, 374 tests, no `@SpringBootTest`: only JUnit Jupiter, AssertJ, Mockito (inline mock maker, auto-attach: the `Mockito is currently self-attaching` and `Sharing is only supported...` warnings at Maven startup are normal) and `com.sun.net.httpserver.HttpServer` on `127.0.0.1:0` for HTTP clients.
+- 40 classes, 450 tests: JUnit Jupiter, AssertJ, Mockito (inline mock maker, auto-attach: the `Mockito is currently self-attaching` and `Sharing is only supported...` warnings at Maven startup are normal), `com.sun.net.httpserver.HttpServer` on `127.0.0.1:0` for HTTP clients, plus one Spring context test (`HttpClientConfigTest`) that logs a benign `No tool methods found` WARN.
 - `WARN`/`ERROR` logs emitted on stderr during `mvn test` (failed simulated rollback, impossible logger restoration, unexpected exception in `ToolResultsTest`) are **expected** by tested scenarios.
 - To test JDBC without a database, mock `ConnectionFactory` (interface of `ReadOnlyJdbcExecutor`) and/or `Connection`/`Statement`/`ResultSet`; verify `setReadOnly(true)`, `setAutoCommit(false)`, `rollback()`, `close()`.
 - To test HTTP, build a `RestClient` with `JdkClientHttpRequestFactory` + `HttpClient` configured `Redirect.NEVER`, and pass `new LocalhostGuard(false)`.
@@ -162,6 +167,7 @@ Any modification must preserve these rules; existing tests enforce them, add mor
 - `DbActivityService`: the returned SQL is normalized (`?`) then truncated to 2,000 characters and deliberately **not** remasked by `SecretMasker` (masking after normalization would destroy the `?`, e.g. `token = ?`); only session metadata is masked. Do not "fix" this choice.
 - `LoggersInspectionService`: do not apply `SecretMasker.maskNode` to the `/loggers` tree (a logger name containing `token` would mask its entire descriptor); names are individually masked/truncated.
 - `TargetHttpClientTest`/`ActuatorClientTest` tests use `HttpServer`: `HEAD` with `sendResponseHeaders` produces a benign JDK warning (`being invoked with a content length for a HEAD request`).
+- **OAuth2 pitfalls**: `TargetHttpClient.prepare` must stay network-free (existing tests assert it); token acquisition happens in `prepareAuthorization` (bound to the `PreparedRequest` and reused by `execute`) or directly in `execute`/`call` when no preflight ran. `ActuatorClient.prepareAuthorization()` stores the token for the current thread and relies on `clearPreparedAuthorization()` in a `finally` (`BurstDebugService`) so no provider refresh/browser flow occurs inside `TraceCoordinator`. The token server is validated by `LocalhostGuard` at startup and per call; remote Keycloak requires `SPRINGLENS_ALLOW_NON_LOCALHOST=true` **and** `https://` (plaintext HTTP is accepted only for `localhost`/`127.0.0.1`). The loopback callback listener (`127.0.0.1`, explicit port) must be closed in a `finally` on every path, and callback responses must be sent before completing exceptionally so the browser gets the page. PKCE is S256 only; `state` is compared in constant time. `DesktopBrowserLauncher` redirects child stdout/stderr to discard. `application.yml` sets `spring.ai.mcp.server.request-timeout: 180s` to exceed the default 120s authorization timeout. `SetupDiagnosisServiceTest` expects 16 checks (including `oauth2`).
 - At startup, Spring AI emits on stderr `WARN o.s.a.m.a.p.tool.SyncMcpToolProvider - No tool methods found in the provided tool objects: []`: this is auto-configuration noise, the 15 tools are properly exposed by the `McpToolsConfig` `ToolProvider` bean (verifiable with `tools/list`).
 - `JsonNode.asString()` replaces the old `asText()` of Jackson 2; `JsonNode.properties()` returns a `Collection<Map.Entry<String, JsonNode>>`.
 

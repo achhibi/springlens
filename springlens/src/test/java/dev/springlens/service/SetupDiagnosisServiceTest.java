@@ -147,11 +147,12 @@ class SetupDiagnosisServiceTest {
         assertThat(out.get("status").asString()).isEqualTo("OK");
         assertThat(out.get("summary").get("fail").asInt()).isZero();
         assertThat(out.get("summary").get("warn").asInt()).isZero();
-        assertThat(out.get("summary").get("ok").asInt()).isEqualTo(15);
-        assertThat(out.get("checks").size()).isEqualTo(15);
+        assertThat(out.get("summary").get("ok").asInt()).isEqualTo(16);
+        assertThat(out.get("checks").size()).isEqualTo(16);
         assertThat(check(out, "target-url").get("status").asString()).isEqualTo("OK");
         assertThat(check(out, "actuator-url").get("status").asString()).isEqualTo("OK");
         assertThat(check(out, "host-policy").get("status").asString()).isEqualTo("OK");
+        assertThat(check(out, "oauth2").get("status").asString()).isEqualTo("OK");
         assertThat(check(out, "actuator.health").get("status").asString()).isEqualTo("OK");
         for (String endpoint : new String[] { "beans", "conditions", "mappings", "env", "flyway", "loggers",
                 "metrics", "threaddump" }) {
@@ -346,6 +347,39 @@ class SetupDiagnosisServiceTest {
         assertThat(check(out, "host-policy").get("status").asString()).isEqualTo("WARN");
         assertThat(check(out, "target-url").get("status").asString()).isEqualTo("OK");
         assertThat(out.get("status").asString()).isEqualTo("WARN");
+    }
+
+    @Test
+    void reportsOAuth2ConfigurationWithoutLeakingClientSecret() {
+        properties.getOauth2().setEnabled(true);
+        properties.getOauth2().setAuthorizationUri("http://localhost:8081/auth");
+        properties.getOauth2().setTokenUri("http://localhost:8081/token");
+        properties.getOauth2().setClientId("springlens");
+        properties.getOauth2().setClientSecret("oauth2-client-secret-value");
+        properties.getOauth2().setApplyToActuator(true);
+
+        ObjectNode out = serviceWithLocalGuard().diagnose();
+
+        JsonNode oauth2 = check(out, "oauth2");
+        assertThat(oauth2.get("status").asString()).isEqualTo("OK");
+        assertThat(oauth2.get("message").asString()).contains("http://localhost:8081/auth", "applyToActuator=true");
+        assertThat(out.toString()).doesNotContain("oauth2-client-secret-value");
+    }
+
+    @Test
+    void reportsInvalidOAuth2ConfigurationAsFail() {
+        properties.getOauth2().setEnabled(true);
+        properties.getOauth2().setAuthorizationUri("http://localhost:8081/auth");
+        properties.getOauth2().setTokenUri("http://localhost:8081/token");
+        properties.getOauth2().setClientId("springlens");
+        properties.getOauth2().setRedirectUri("http://localhost:8765/callback");
+
+        ObjectNode out = serviceWithLocalGuard().diagnose();
+
+        JsonNode oauth2 = check(out, "oauth2");
+        assertThat(oauth2.get("status").asString()).isEqualTo("FAIL");
+        assertThat(oauth2.get("code").asString()).isEqualTo("OAUTH2_CONFIGURATION_ERROR");
+        assertThat(oauth2.get("message").asString()).contains("127.0.0.1");
     }
 
     @Test
