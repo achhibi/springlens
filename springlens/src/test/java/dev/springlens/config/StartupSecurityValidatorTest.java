@@ -205,6 +205,30 @@ class StartupSecurityValidatorTest {
     }
 
     @Test
+    void rejectsPlaintextHttpForRemoteOAuth2Endpoints() {
+        SpringLensProperties remoteAuthorization = defaults();
+        configureValidOAuth2(remoteAuthorization);
+        remoteAuthorization.setAllowNonLocalhost("true");
+        remoteAuthorization.getOauth2().setAuthorizationUri("http://auth.example.com/auth");
+        remoteAuthorization.getOauth2().setTokenUri("https://auth.example.com/token");
+        assertCode("OAUTH2_CONFIGURATION_ERROR", new StartupSecurityValidator(remoteAuthorization));
+
+        SpringLensProperties remoteToken = defaults();
+        configureValidOAuth2(remoteToken);
+        remoteToken.setAllowNonLocalhost("true");
+        remoteToken.getOauth2().setAuthorizationUri("https://auth.example.com/auth");
+        remoteToken.getOauth2().setTokenUri("http://auth.example.com/token");
+        assertCode("OAUTH2_CONFIGURATION_ERROR", new StartupSecurityValidator(remoteToken));
+
+        SpringLensProperties localHttp = defaults();
+        configureValidOAuth2(localHttp);
+        localHttp.setAllowNonLocalhost("true");
+        localHttp.getOauth2().setAuthorizationUri("http://localhost:8081/auth");
+        localHttp.getOauth2().setTokenUri("http://127.0.0.1:8081/token");
+        assertThatCode(new StartupSecurityValidator(localHttp)::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
     void ignoresOAuth2SettingsWhenDisabled() {
         SpringLensProperties properties = defaults();
         properties.getOauth2().setAuthorizationUri("not a url");

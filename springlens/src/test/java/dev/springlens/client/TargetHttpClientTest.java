@@ -315,6 +315,28 @@ class TargetHttpClientTest {
     }
 
     @Test
+    void executeReusesPreflightTokenEvenAfterRefreshThresholdCrosses() {
+        properties.getOauth2().setEnabled(true);
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<String> token = new AtomicReference<>("preflight-token");
+        TargetHttpClient oauthClient = newClient(properties, () -> {
+            calls.incrementAndGet();
+            return token.get();
+        });
+
+        PreparedRequest request = oauthClient.prepare("GET", "/api/orders", null, null);
+        oauthClient.prepareAuthorization(request);
+        // The cached token now crosses its refresh threshold; execution must not refresh it.
+        token.set("refreshed-token");
+        HttpCallResult result = oauthClient.execute(request);
+
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(lastRequest.get().authorization()).isEqualTo("Bearer preflight-token");
+        assertThat(calls).hasValue(1);
+        assertThat(request.toString()).doesNotContain("preflight-token");
+    }
+
+    @Test
     void explicitAuthorizationHeaderTakesPrecedenceOverOAuth2() {
         properties.getOauth2().setEnabled(true);
         AtomicInteger calls = new AtomicInteger();

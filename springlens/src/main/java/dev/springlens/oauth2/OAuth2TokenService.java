@@ -170,9 +170,9 @@ public class OAuth2TokenService implements AccessTokenProvider {
     }
 
     private TokenResponse authorizeInteractive(OAuth2 oauth2) {
-        URI authorizationEndpoint = guard.validateHttpUri(oauth2.getAuthorizationUri(),
+        URI authorizationEndpoint = OAuth2Support.validateEndpointUri(guard, oauth2.getAuthorizationUri(),
                 "SPRINGLENS_OAUTH2_AUTHORIZATION_URI");
-        guard.validateHttpUri(oauth2.getTokenUri(), "SPRINGLENS_OAUTH2_TOKEN_URI");
+        OAuth2Support.validateEndpointUri(guard, oauth2.getTokenUri(), "SPRINGLENS_OAUTH2_TOKEN_URI");
         URI redirectUri = OAuth2Support.validateRedirectUri(oauth2);
 
         String verifier = randomUrlSafe(32);
@@ -238,7 +238,8 @@ public class OAuth2TokenService implements AccessTokenProvider {
     }
 
     private TokenResponse requestToken(OAuth2 oauth2, Map<String, String> form) {
-        URI tokenUri = guard.validateHttpUri(oauth2.getTokenUri(), "SPRINGLENS_OAUTH2_TOKEN_URI");
+        URI tokenUri = OAuth2Support.validateEndpointUri(guard, oauth2.getTokenUri(),
+                "SPRINGLENS_OAUTH2_TOKEN_URI");
         String encodedForm = encodeForm(form);
         RawResponse response;
         try {

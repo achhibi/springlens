@@ -28,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -41,8 +43,12 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 import dev.springlens.SpringLensException;
+import dev.springlens.client.HttpCallResult;
+import dev.springlens.client.TargetHttpClient;
+import dev.springlens.client.TargetHttpClient.PreparedRequest;
 import dev.springlens.config.SpringLensProperties;
 import dev.springlens.security.LocalhostGuard;
+import dev.springlens.service.TraceCoordinator;
 import tools.jackson.databind.json.JsonMapper;
 
 class OAuth2TokenServiceTest {
@@ -67,12 +73,23 @@ class OAuth2TokenServiceTest {
     private final AtomicReference<Integer> callbackStatus = new AtomicReference<>();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private final AtomicReference<Throwable> tokenHandlerFailure = new AtomicReference<>();
+    private final AtomicReference<String> targetAuthorization = new AtomicReference<>();
     private final CountDownLatch callbackServed = new CountDownLatch(1);
 
     @BeforeEach
     void setUp() throws IOException {
         idp = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         idp.createContext("/token", this::handleToken);
+        idp.createContext("/target", exchange -> {
+            targetAuthorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] bytes = "{\"ok\":true}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(bytes);
+            }
+            exchange.close();
+        });
         idp.createContext("/redirect", exchange -> {
             redirectHits.incrementAndGet();
             exchange.getResponseHeaders().set("Location", baseUrl() + "/token");
@@ -337,6 +354,63 @@ class OAuth2TokenServiceTest {
         assertThat(ex.getMessage()).doesNotContain("no graphical session");
         assertThat(tokenRequests).hasValue(0);
         assertPortReusable(properties.getOauth2().getRedirectUri());
+    }
+
+    @Test
+    void rejectsPlaintextHttpForRemoteOAuth2EndpointsAtRuntime() {
+        properties.getOauth2().setAuthorizationUri("http://auth.example.com/auth");
+        properties.getOauth2().setTokenUri("https://auth.example.com/token");
+        OAuth2TokenService service = new OAuth2TokenService(restClient(), new LocalhostGuard(true), properties,
+                jsonMapper, clock, recordingBrowser());
+
+        SpringLensException authorization = catchThrowableOfType(service::accessToken, SpringLensException.class);
+        assertThat(authorization).isNotNull();
+        assertThat(authorization.getCode()).isEqualTo("OAUTH2_CONFIGURATION_ERROR");
+        assertThat(authorization.getMessage()).contains("https");
+
+        properties.getOauth2().setAuthorizationUri("https://auth.example.com/auth");
+        properties.getOauth2().setTokenUri("http://auth.example.com/token");
+        SpringLensException token = catchThrowableOfType(service::accessToken, SpringLensException.class);
+        assertThat(token).isNotNull();
+        assertThat(token.getCode()).isEqualTo("OAUTH2_CONFIGURATION_ERROR");
+        assertThat(token.getMessage()).contains("https");
+        assertThat(tokenRequests).hasValue(0);
+        assertThat(authorizationUris).isEmpty();
+    }
+
+    @Test
+    void reusesPreparedTokenWhenRefreshThresholdCrossesBeforeExecutionInAnotherThread() throws Exception {
+        tokenResponder.set(form -> {
+            if ("refresh_token".equals(form.get("grant_type"))) {
+                return TokenReply.ok("{\"access_token\":\"access-2\",\"expires_in\":3600}");
+            }
+            return TokenReply.ok("{\"access_token\":\"access-1\",\"expires_in\":1,\"refresh_token\":\"refresh-1\"}");
+        });
+        properties.setTargetBaseUrl(baseUrl());
+        OAuth2TokenService service = service(browserWithDefaultCallback());
+        TargetHttpClient targetClient = new TargetHttpClient(restClient(), new LocalhostGuard(), properties,
+                jsonMapper, service);
+
+        PreparedRequest request = targetClient.prepare("GET", "/target", null, null);
+        targetClient.prepareAuthorization(request);
+        // Simulate the token crossing its refresh threshold between preflight and execution.
+        clock.advance(Duration.ofSeconds(2));
+
+        TraceCoordinator traceCoordinator = new TraceCoordinator();
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            HttpCallResult result = executor.submit(
+                    () -> traceCoordinator.runExclusive(() -> targetClient.execute(request)))
+                    .get(3, TimeUnit.SECONDS);
+            assertThat(result.statusCode()).isEqualTo(200);
+        }
+        finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(targetAuthorization.get()).isEqualTo("Bearer access-1");
+        assertThat(tokenRequests).hasValue(1);
+        assertThat(authorizationUris).hasSize(1);
     }
 
     @Test

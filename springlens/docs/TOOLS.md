@@ -41,7 +41,10 @@ header acquire a bearer token through the browser Authorization Code + PKCE flow
 `Authorization: Bearer <token>`. An explicit `Authorization` header in `headersJson` always takes precedence. Tokens
 never appear in tool arguments, outputs or errors; a 401/403 is returned normally without retrying. Authorization and
 token failures surface as `OAUTH2_CONFIGURATION_ERROR`, `OAUTH2_AUTHORIZATION_FAILED`,
-`OAUTH2_AUTHORIZATION_TIMEOUT` or `OAUTH2_TOKEN_ERROR`.
+`OAUTH2_AUTHORIZATION_TIMEOUT` or `OAUTH2_TOKEN_ERROR`. OAuth2 endpoints are revalidated at startup and on every
+call; plaintext `http://` is accepted only for loopback hosts (`localhost`/`127.0.0.1`) while remote endpoints
+require `https://`. The token is acquired before any trace lock, log snapshot or logger change and reused for the
+request, so no refresh or browser flow runs under the lock.
 
 ### Plafonds
 
@@ -820,7 +823,7 @@ Aucun.
 |---|---|
 | `target-url`, `actuator-url` | Valident `SPRINGLENS_TARGET_BASE_URL` et `SPRINGLENS_ACTUATOR_BASE_URL` via `LocalhostGuard` (OK/FAIL, code et hint en cas d'échec). |
 | `host-policy` | OK si la garde locale est active ; WARN si `SPRINGLENS_ALLOW_NON_LOCALHOST=true`. |
-| `oauth2` | OK: reports whether optional OAuth2 browser authentication is disabled or enabled (with authorization/token endpoint URLs, redirect URI and `applyToActuator`). The client secret is never included. |
+| `oauth2` | OK: reports whether optional OAuth2 browser authentication is disabled or enabled (with authorization/token endpoint URLs, redirect URI and `applyToActuator`). Plaintext `http://` for a remote endpoint fails the check with `OAUTH2_CONFIGURATION_ERROR`. The client secret is never included. |
 | `actuator.health` | `GET /actuator/health` : OK si JSON ; HTTP 404 → WARN et poursuite ; `TARGET_UNREACHABLE` ou `ACTUATOR_ACCESS_DENIED` → FAIL et arrêt des sondes d'endpoints ; autre erreur → FAIL. |
 | `actuator.<endpoint>` | Pour `beans`, `conditions`, `mappings`, `env`, `flyway`, `loggers`, `metrics` et `threaddump` : OK si JSON ; 404 → WARN avec hint d'exposition ; `ACTUATOR_ACCESS_DENIED`/`TARGET_UNREACHABLE` → FAIL, ajout d'un contrôle `actuator.endpoints` FAIL et arrêt des sondes restantes ; autre erreur → FAIL. |
 | `actuator.endpoints` | FAIL si les sondes n'ont pas pu être faites (santé injoignable ou accès refusé, ou arrêt en cours de parcours). |

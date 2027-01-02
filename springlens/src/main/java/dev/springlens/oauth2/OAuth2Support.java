@@ -22,7 +22,10 @@ public final class OAuth2Support {
      * Validates the OAuth2 configuration when OAuth2 is enabled. Does nothing when disabled.
      *
      * <p>Authorization and token endpoints follow the same local-scope policy as the target
-     * application. The redirect URI must always be an explicit loopback HTTP URI on
+     * application. In addition, plaintext HTTP is accepted only for loopback hosts
+     * ({@code localhost} and {@code 127.0.0.1}); remote OAuth2 endpoints must use HTTPS so that
+     * authorization codes, PKCE verifiers, refresh tokens and optional client secrets never
+     * travel in clear text. The redirect URI must always be an explicit loopback HTTP URI on
      * {@code 127.0.0.1} because it is bound by the local callback listener.</p>
      *
      * @param oauth2 OAuth2 configuration
@@ -53,9 +56,36 @@ public final class OAuth2Support {
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw configurationError("SPRINGLENS_OAUTH2_AUTHORIZATION_TIMEOUT must be a positive duration.");
         }
-        guard.validateHttpUri(oauth2.getAuthorizationUri(), "SPRINGLENS_OAUTH2_AUTHORIZATION_URI");
-        guard.validateHttpUri(oauth2.getTokenUri(), "SPRINGLENS_OAUTH2_TOKEN_URI");
+        validateEndpointUri(guard, oauth2.getAuthorizationUri(), "SPRINGLENS_OAUTH2_AUTHORIZATION_URI");
+        validateEndpointUri(guard, oauth2.getTokenUri(), "SPRINGLENS_OAUTH2_TOKEN_URI");
         validateRedirectUri(oauth2);
+    }
+
+    /**
+     * Validates an OAuth2 authorization or token endpoint against the local-scope policy and
+     * rejects plaintext HTTP for non-loopback hosts.
+     *
+     * <p>HTTP is kept for loopback development identity providers ({@code localhost} and
+     * {@code 127.0.0.1}) only. Any remote endpoint must use HTTPS, even when
+     * {@code SPRINGLENS_ALLOW_NON_LOCALHOST=true} lifts the local-scope restriction.</p>
+     *
+     * @param guard local-scope guard
+     * @param url endpoint URL
+     * @param label readable configuration key used in error messages
+     * @return the parsed endpoint URI
+     * @throws SpringLensException code {@link ErrorCodes#OAUTH2_CONFIGURATION_ERROR} for a remote
+     *         HTTP endpoint, or a {@link LocalhostGuard} code for a forbidden URL
+     */
+    public static URI validateEndpointUri(LocalhostGuard guard, String url, String label) {
+        URI uri = guard.validateHttpUri(url, label);
+        if ("http".equalsIgnoreCase(uri.getScheme()) && !LocalhostGuard.isLocalHostName(uri.getHost())) {
+            throw new SpringLensException(ErrorCodes.OAUTH2_CONFIGURATION_ERROR,
+                    label + " must use https for non-local OAuth2 endpoints (plaintext http is only allowed for "
+                            + "localhost and 127.0.0.1).",
+                    "Use an https:// URL for remote OAuth2 endpoints, or point to a loopback endpoint on localhost "
+                            + "or 127.0.0.1.");
+        }
+        return uri;
     }
 
     /**

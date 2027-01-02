@@ -240,6 +240,31 @@ class ActuatorClientTest {
     }
 
     @Test
+    void sendReusesPreparedTokenUntilCleared() {
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/actuator/";
+        AtomicInteger calls = new AtomicInteger();
+        AtomicReference<String> token = new AtomicReference<>("prepared-token");
+        ActuatorClient withToken = buildClient(url, true, () -> {
+            calls.incrementAndGet();
+            return token.get();
+        });
+
+        withToken.prepareAuthorization();
+        // The cached token now crosses its refresh threshold; Actuator calls must reuse it.
+        token.set("refreshed-token");
+        withToken.getLoggerLevels("com.example.OrderService");
+        withToken.setLoggerLevel("com.example.OrderService", "DEBUG");
+
+        assertThat(lastAuthorization.get()).isEqualTo("Bearer prepared-token");
+        assertThat(calls).hasValue(1);
+
+        withToken.clearPreparedAuthorization();
+        withToken.getJson("/beans");
+        assertThat(lastAuthorization.get()).isEqualTo("Bearer refreshed-token");
+        assertThat(calls).hasValue(2);
+    }
+
+    @Test
     void reportsOAuth2HintWhenActuatorRejectsBearerToken() {
         String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/actuator/";
         ActuatorClient withToken = buildClient(url, true, () -> "rejected-token");

@@ -13,7 +13,7 @@ This file describes the repository's operation, useful commands, architecture, a
 
 ```bash
 mvn -q -DskipTests compile        # quick compilation
-mvn test                          # 445 unit tests (no external services required)
+mvn test                          # 450 unit tests (no external services required)
 mvn -q -Dtest=LocalhostGuardTest test
 mvn -q -Dtest=TargetHttpClientTest#neverFollowsRedirects test
 mvn package                       # tests + target/springlens.jar
@@ -145,7 +145,7 @@ Any modification must preserve these rules; existing tests enforce them, add mor
 
 ## Tests
 
-- 40 classes, 445 tests: JUnit Jupiter, AssertJ, Mockito (inline mock maker, auto-attach: the `Mockito is currently self-attaching` and `Sharing is only supported...` warnings at Maven startup are normal), `com.sun.net.httpserver.HttpServer` on `127.0.0.1:0` for HTTP clients, plus one Spring context test (`HttpClientConfigTest`) that logs a benign `No tool methods found` WARN.
+- 40 classes, 450 tests: JUnit Jupiter, AssertJ, Mockito (inline mock maker, auto-attach: the `Mockito is currently self-attaching` and `Sharing is only supported...` warnings at Maven startup are normal), `com.sun.net.httpserver.HttpServer` on `127.0.0.1:0` for HTTP clients, plus one Spring context test (`HttpClientConfigTest`) that logs a benign `No tool methods found` WARN.
 - `WARN`/`ERROR` logs emitted on stderr during `mvn test` (failed simulated rollback, impossible logger restoration, unexpected exception in `ToolResultsTest`) are **expected** by tested scenarios.
 - To test JDBC without a database, mock `ConnectionFactory` (interface of `ReadOnlyJdbcExecutor`) and/or `Connection`/`Statement`/`ResultSet`; verify `setReadOnly(true)`, `setAutoCommit(false)`, `rollback()`, `close()`.
 - To test HTTP, build a `RestClient` with `JdkClientHttpRequestFactory` + `HttpClient` configured `Redirect.NEVER`, and pass `new LocalhostGuard(false)`.
@@ -167,7 +167,7 @@ Any modification must preserve these rules; existing tests enforce them, add mor
 - `DbActivityService`: the returned SQL is normalized (`?`) then truncated to 2,000 characters and deliberately **not** remasked by `SecretMasker` (masking after normalization would destroy the `?`, e.g. `token = ?`); only session metadata is masked. Do not "fix" this choice.
 - `LoggersInspectionService`: do not apply `SecretMasker.maskNode` to the `/loggers` tree (a logger name containing `token` would mask its entire descriptor); names are individually masked/truncated.
 - `TargetHttpClientTest`/`ActuatorClientTest` tests use `HttpServer`: `HEAD` with `sendResponseHeaders` produces a benign JDK warning (`being invoked with a content length for a HEAD request`).
-- **OAuth2 pitfalls**: `TargetHttpClient.prepare` must stay network-free (existing tests assert it); token acquisition happens in `prepareAuthorization`/`execute`. The token server is validated by `LocalhostGuard` at startup and per call; remote Keycloak requires `SPRINGLENS_ALLOW_NON_LOCALHOST=true`. The loopback callback listener (`127.0.0.1`, explicit port) must be closed in a `finally` on every path, and callback responses must be sent before completing exceptionally so the browser gets the page. PKCE is S256 only; `state` is compared in constant time. `DesktopBrowserLauncher` redirects child stdout/stderr to discard. `application.yml` sets `spring.ai.mcp.server.request-timeout: 180s` to exceed the default 120s authorization timeout. `SetupDiagnosisServiceTest` expects 16 checks (including `oauth2`).
+- **OAuth2 pitfalls**: `TargetHttpClient.prepare` must stay network-free (existing tests assert it); token acquisition happens in `prepareAuthorization` (bound to the `PreparedRequest` and reused by `execute`) or directly in `execute`/`call` when no preflight ran. `ActuatorClient.prepareAuthorization()` stores the token for the current thread and relies on `clearPreparedAuthorization()` in a `finally` (`BurstDebugService`) so no provider refresh/browser flow occurs inside `TraceCoordinator`. The token server is validated by `LocalhostGuard` at startup and per call; remote Keycloak requires `SPRINGLENS_ALLOW_NON_LOCALHOST=true` **and** `https://` (plaintext HTTP is accepted only for `localhost`/`127.0.0.1`). The loopback callback listener (`127.0.0.1`, explicit port) must be closed in a `finally` on every path, and callback responses must be sent before completing exceptionally so the browser gets the page. PKCE is S256 only; `state` is compared in constant time. `DesktopBrowserLauncher` redirects child stdout/stderr to discard. `application.yml` sets `spring.ai.mcp.server.request-timeout: 180s` to exceed the default 120s authorization timeout. `SetupDiagnosisServiceTest` expects 16 checks (including `oauth2`).
 - At startup, Spring AI emits on stderr `WARN o.s.a.m.a.p.tool.SyncMcpToolProvider - No tool methods found in the provided tool objects: []`: this is auto-configuration noise, the 15 tools are properly exposed by the `McpToolsConfig` `ToolProvider` bean (verifiable with `tools/list`).
 - `JsonNode.asString()` replaces the old `asText()` of Jackson 2; `JsonNode.properties()` returns a `Collection<Map.Entry<String, JsonNode>>`.
 

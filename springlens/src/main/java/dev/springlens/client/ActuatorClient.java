@@ -56,6 +56,7 @@ public class ActuatorClient {
     private final SpringLensProperties properties;
     private final JsonMapper jsonMapper;
     private final AccessTokenProvider tokenProvider;
+    private final ThreadLocal<String> preparedBearerToken = new ThreadLocal<>();
 
     /**
      * Creates an Actuator client without OAuth2 bearer injection.
@@ -195,22 +196,42 @@ public class ActuatorClient {
 
     /**
      * Acquires the OAuth2 access token before an operation that takes a trace lock or performs a
-     * side effect, when {@code springlens.oauth2.apply-to-actuator} is enabled.
+     * side effect, when {@code springlens.oauth2.apply-to-actuator} is enabled, and keeps it for
+     * the subsequent Actuator calls of the current thread until
+     * {@link #clearPreparedAuthorization()} is called.
      *
      * <p>This method performs no Actuator HTTP call. It is a no-op unless OAuth2 is enabled and
-     * applied to Actuator.</p>
+     * applied to Actuator. Reusing the pre-acquired token prevents a token refresh or browser flow
+     * from happening inside a trace lock when the token crosses its refresh threshold during the
+     * operation.</p>
      *
      * @throws SpringLensException with an {@code OAUTH2_*} code if authentication fails
      */
     public void prepareAuthorization() {
         if (usesOAuth2Bearer()) {
-            resolveBearerToken();
+            preparedBearerToken.set(resolveBearerToken());
         }
+    }
+
+    /**
+     * Releases the pre-acquired OAuth2 bearer token for the current thread.
+     *
+     * <p>Callers that invoke {@link #prepareAuthorization()} must call this method in a
+     * {@code finally} block after the operation completes so that later Actuator calls resolve a
+     * fresh token through the provider.</p>
+     */
+    public void clearPreparedAuthorization() {
+        preparedBearerToken.remove();
     }
 
     private RawResponse send(HttpMethod method, URI uri, String jsonBody) {
         try {
-            String bearerToken = usesOAuth2Bearer() ? resolveBearerToken() : null;
+            String resolvedToken = null;
+            if (usesOAuth2Bearer()) {
+                String prepared = preparedBearerToken.get();
+                resolvedToken = prepared != null ? prepared : resolveBearerToken();
+            }
+            String bearerToken = resolvedToken;
             RestClient.RequestBodySpec spec = restClient.method(method).uri(uri).accept(MediaType.APPLICATION_JSON);
             if (bearerToken != null) {
                 spec.headers(httpHeaders -> httpHeaders.set("Authorization", "Bearer " + bearerToken));

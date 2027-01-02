@@ -14,7 +14,7 @@ in [`SECURITY.md`](SECURITY.md).
 | **No secret leakage** | `SecretMasker` masks sensitive keys/headers/text (`***MASKED***`) before any filtering, preview or client return. Request and response headers are never returned. |
 | **`stdout` reserved for JSON-RPC** | Logback writes exclusively to `stderr` (`logback-spring.xml`), Spring banner and ANSI colors are disabled. |
 | **Stable error contract** | All business errors are `SpringLensException` with codes from `ErrorCodes`, serialized by `ToolResults` as `{"error","message","hint"}`. |
-| **Before any side effect** | `TargetHttpClient.prepare` validates method, path, headers, body and URL before any lock acquisition, any log snapshot or any logger level modification. When optional OAuth2 is enabled, `prepareAuthorization` completes the browser login before the lock. |
+| **Before any side effect** | `TargetHttpClient.prepare` validates method, path, headers, body and URL before any lock acquisition, any log snapshot or any logger level modification. When optional OAuth2 is enabled, `prepareAuthorization` completes the browser login before the lock and binds the token to the prepared request so execution never calls the token provider under the lock. |
 | **Optional OAuth2** | Disabled by default. `OAuth2TokenService` performs Authorization Code + PKCE (S256) on demand, caches tokens in memory, and feeds `TargetHttpClient` (and optionally `ActuatorClient`). |
 
 ## 2. Component Overview
@@ -167,7 +167,9 @@ sequenceDiagram
 Key points:
 
 - Validation (`prepare`) occurs **before** lock acquisition and before any snapshot. When OAuth2 is enabled,
-  `prepareAuthorization` may open the browser login, still before acquiring the lock or snapshotting the log.
+  `prepareAuthorization` may open the browser login, still before acquiring the lock or snapshotting the log, and
+  stores the resulting bearer token on the prepared request for `execute` to reuse without any provider call inside
+  the lock.
 - HTTP 4xx/5xx status is a normal result; only a transport error feeds `httpError`.
 - A snapshot or log file configuration error fails before the target call. A read error after the call is logged as `WARN`
   and exposed in `log.error` without masking the HTTP result.
@@ -292,8 +294,10 @@ contracts are in [`TOOLS.md`](TOOLS.md).
   the body (`POST` only, max 64 Kio) and the final URL via `LocalhostGuard` (simple concatenation, never `URI.resolve`);
 - `prepareAuthorization(request)` is a no-op when OAuth2 is disabled or when `headersJson` already contains an
   `Authorization` header (case-insensitive); otherwise it acquires or refreshes the bearer token before any lock,
-  log snapshot or logger change;
+  log snapshot or logger change and stores it on the prepared request;
 - `execute(...)` uses the shared `RestClient` (JDK `HttpClient` HTTP/1.1, `Redirect.NEVER`, 3 s / 30 s timeouts),
+  reuses the token acquired by `prepareAuthorization` (so a refresh threshold crossing during the operation cannot
+  trigger a provider call under the lock; a direct `execute`/`call` without preflight resolves it at execution time),
   attaches `Authorization: Bearer <token>` when OAuth2 is enabled and no explicit `Authorization` header is present,
   reads the preview via `ResponsePreviewReader` (4 Kio read, masking **before** truncation to 1 024 characters,
   binary omitted) and converts transport errors into `HttpCallResult` (`statusCode == null`, `transportError`).
@@ -307,7 +311,9 @@ error extracts and truncated to 300 characters — and exposes `getLoggerLevels`
 `LOGGER_NOT_FOUND`, 400 on logger level `LOGGER_LEVEL_REJECTED`; `ActuatorMetricsService` translates 404 to
 `METRIC_NOT_FOUND`. Every URL is re-validated by `LocalhostGuard`. When both `springlens.oauth2.enabled` and
 `springlens.oauth2.apply-to-actuator` are true, the same bearer token is attached; `prepareAuthorization()` lets callers
-complete a login before taking a lock or performing a side effect. Open Actuator endpoints are unaffected by default.
+complete a login before taking a lock or performing a side effect and caches the token for the current thread until
+`clearPreparedAuthorization()` is called (done in a `finally` by `BurstDebugService`). Open Actuator endpoints are
+unaffected by default.
 
 ### 5.3 `ReadOnlyJdbcExecutor`
 
@@ -332,7 +338,8 @@ open connection (DriverManager, no pool)
 
 1. use the cached access token while it is valid (expiry is `expires_in` minus a bounded skew);
 2. if a refresh token is available, try `grant_type=refresh_token`; a failure discards the cache and falls through;
-3. otherwise validate the authorization/token endpoints with `LocalhostGuard`, generate a random PKCE `code_verifier`
+3. otherwise validate the authorization/token endpoints with `LocalhostGuard` and require HTTPS for remote endpoints
+   (plaintext HTTP is accepted only for `localhost`/`127.0.0.1`), generate a random PKCE `code_verifier`
    and `state`, start the loopback `HttpServer` callback on `127.0.0.1:<port>`, open the system browser on the
    authorization URL (`response_type=code`, `redirect_uri`, `scope`, `state`, `code_challenge` with `S256`),
    wait up to `authorization-timeout`;
@@ -344,7 +351,8 @@ open connection (DriverManager, no pool)
 
 Ordering guarantee: `BurstDebugService` calls both `TargetHttpClient.prepareAuthorization` and
 `ActuatorClient.prepareAuthorization` before the exclusive lock, so a pending login never holds `TraceCoordinator` or
-leaves a logger modified.
+leaves a logger modified. The prepared tokens are then reused inside the lock (and cleared in a `finally`), so a token
+refresh threshold crossed between preflight and execution cannot trigger a refresh or browser flow under the lock.
 
 ### 5.5 Incremental Log Reading
 
@@ -379,7 +387,8 @@ other clients on the target application: documentation recommends tracing withou
    to accept only the literal `true` (case-insensitive, tolerating spaces around it).
 3. `StartupSecurityValidator.afterPropertiesSet` validates the target URL, the Actuator URL and, if specified,
    the JDBC URL: a non-localhost host blocks startup except explicit authorization. When OAuth2 is enabled, it also
-   validates the authorization/token endpoints (local-scope guard) and the loopback redirect URI.
+   validates the authorization/token endpoints (local-scope guard plus HTTPS required for remote endpoints) and the
+   loopback redirect URI.
 4. `McpToolsConfig` exposes the fifteen tools as `ToolCallbackProvider`; Spring AI publishes them on STDIO (historical
    `initialize` handshake by default, `SPRING_AI_MCP_SERVER_PROTOCOL=MODERN` as option).
 
@@ -401,7 +410,7 @@ other clients on the target application: documentation recommends tracing withou
 ## 10. Quality and Extension
 
 - **Javadoc**: `mvn javadoc:javadoc` generates public Javadoc with `doclint=all` without warnings.
-- **Tests**: 445 unit tests JUnit Jupiter / AssertJ / Mockito, no external services.
+- **Tests**: 450 unit tests JUnit Jupiter / AssertJ / Mockito, no external services.
 - **Add a tool**: create a service in `service/`, a `@Tool` adapter in `tools/` using `ToolResults.run`, add it to
   `McpToolsConfig`, `McpToolsConfigTest`, then document the contract in `docs/TOOLS.md` and `README.md`.
 - **Add a context section**: add a constant to `ContextSection`, a projector in `service/context/` and the wiring in
